@@ -1256,6 +1256,30 @@ body {
 }
 
 /* ===== Week 2: DuelView, AlchemySheet & Bounty ===== */
+.duel-art-wrap {
+  aspect-ratio: 16 / 7.5;
+}
+
+.duel-art-wrap .hero-art-img,
+.region-strip-wrap .hero-art-img {
+  object-position: center 22%;
+}
+
+.duel-body {
+  padding: 16px 20px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.region-strip-wrap {
+  aspect-ratio: 16 / 6.8;
+}
+
+.region-card-body {
+  padding: 14px 16px 16px;
+}
+
 .duel-card {
   padding: 20px;
   display: flex;
