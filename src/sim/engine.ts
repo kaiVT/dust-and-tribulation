@@ -3,6 +3,8 @@ import {
   ChoiceEffectHint,
   ChronicleEntry,
   DelayedConsequence,
+  DuelAftermath,
+  DuelMove,
   InventoryItem,
   NpcState,
   OfflineSummary,
@@ -17,6 +19,8 @@ import {
 } from "./types";
 import { clamp, nextRand, pick, randInt, uid, weightedPick } from "./rng";
 import { buildOpeningNode } from "./worldGen";
+import { createDuel, DuelCallbacks, resolveDuelAftermath, stepDuelRound } from "./combat";
+import { refinePill } from "./alchemy";
 
 const RESOURCE_POOL: Omit<WorldResource, "id" | "regionId" | "spawnDay" | "contenders">[] = [
   { name: "凝露灵草", kind: "herb", rarity: "common", value: 18, maturingDays: 0, description: "晨雾凝结的寻常灵药，炼气期常用来稳固气机。" },
@@ -468,45 +472,83 @@ function stepNpcs(state: WorldState, highlights: string[]) {
           }
         }
       } else {
-        // Multi-NPC clash!
+        // Multi-NPC clash (including alliance cooperation & betrayal!)
         const a = pick(state, here);
         const others = here.filter((n) => n.id !== a.id);
         const b = pick(state, others);
-        const righteousPeace =
-          a.trueProfile.alignment === "righteous" &&
-          b.trueProfile.alignment === "righteous" &&
-          nextRand(state) < 0.65;
+        const wereAllies = a.allies.includes(b.id) || b.allies.includes(a.id);
+        const betrayer =
+          wereAllies &&
+          target.rarity !== "common" &&
+          (a.trueProfile.deception >= 70 && nextRand(state) < 0.48
+            ? a
+            : b.trueProfile.deception >= 70 && nextRand(state) < 0.48
+            ? b
+            : null);
 
-        if (righteousPeace) {
-          a.allies = Array.from(new Set([...a.allies, b.id]));
-          b.allies = Array.from(new Set([...b.allies, a.id]));
-          a.lastActionText = `与${b.name}共分【${target.name}】`;
-          b.lastActionText = `与${a.name}结下微薄善缘`;
+        if (betrayer) {
+          const victim = betrayer === a ? b : a;
+          a.allies = a.allies.filter((id) => id !== b.id);
+          b.allies = b.allies.filter((id) => id !== a.id);
+          victim.hp = Math.max(8, victim.hp - randInt(state, 28, 48));
+          victim.grudges[betrayer.id] = 95;
+          betrayer.bag.push(target.name);
+          betrayer.lastActionText = `背盟暗算${victim.name}，独吞【${target.name}】`;
+          victim.lastActionText = `遭昔日同道${betrayer.name}背后反噬`;
           reg.resources = reg.resources.filter((r) => r.id !== target.id);
+          const msg = `${betrayer.name}竟在${reg.name}背弃盟约暗算${victim.name}，独吞了【${target.name}】！`;
+          highlights.push(msg);
           addChronicle(state, {
             scope: "world",
-            tone: "jade",
-            title: `${reg.name} · 礼让成盟`,
-            text: `${a.name}与${b.name}同遇【${target.name}】，未动干戈，反而各取所需暂结同行。`,
+            tone: "cinnabar",
+            title: `${reg.name} · 背盟反噬`,
+            text: msg,
             regionId: reg.id,
-            npcIds: [a.id, b.id],
+            npcIds: [betrayer.id, victim.id],
           });
+          if (state.player.locationId === reg.id) {
+            touchNpcRelation(state, betrayer.id, {
+              suspicion: 55,
+              hostile: true,
+              note: `亲眼见其背弃盟约暗算${victim.name}`,
+            });
+          }
         } else {
-          // Potential betrayal if opportunistic / deceptive evil
-          const winner = stepNpcCombat(state, a, b, reg.name, `争夺【${target.name}】`);
-          winner.bag.push(target.name);
-          reg.resources = reg.resources.filter((r) => r.id !== target.id);
-          const msg = `${a.name}与${b.name}在${reg.name}争夺【${target.name}】，最终由${winner.name}夺得。`;
-          highlights.push(msg);
-          if (target.rarity !== "common") {
+          const righteousPeace =
+            a.trueProfile.alignment === "righteous" &&
+            b.trueProfile.alignment === "righteous" &&
+            nextRand(state) < 0.65;
+
+          if (righteousPeace) {
+            a.allies = Array.from(new Set([...a.allies, b.id]));
+            b.allies = Array.from(new Set([...b.allies, a.id]));
+            a.lastActionText = `与${b.name}共分【${target.name}】`;
+            b.lastActionText = `与${a.name}结下微薄善缘`;
+            reg.resources = reg.resources.filter((r) => r.id !== target.id);
             addChronicle(state, {
               scope: "world",
-              tone: "cinnabar",
-              title: `${reg.name} · 夺宝`,
-              text: msg,
+              tone: "jade",
+              title: `${reg.name} · 礼让成盟`,
+              text: `${a.name}与${b.name}同遇【${target.name}】，未动干戈，反而各取所需暂结同行。`,
               regionId: reg.id,
               npcIds: [a.id, b.id],
             });
+          } else {
+            const winner = stepNpcCombat(state, a, b, reg.name, `争夺【${target.name}】`);
+            winner.bag.push(target.name);
+            reg.resources = reg.resources.filter((r) => r.id !== target.id);
+            const msg = `${a.name}与${b.name}在${reg.name}争夺【${target.name}】，最终由${winner.name}夺得。`;
+            highlights.push(msg);
+            if (target.rarity !== "common") {
+              addChronicle(state, {
+                scope: "world",
+                tone: "cinnabar",
+                title: `${reg.name} · 夺宝`,
+                text: msg,
+                regionId: reg.id,
+                npcIds: [a.id, b.id],
+              });
+            }
           }
         }
       }
@@ -609,6 +651,49 @@ function popDueConsequence(state: WorldState): ActiveEvent | null {
     };
   }
 
+  if (echo.kind === "ally_betrayal") {
+    const npc = echo.payload?.npcId ? state.npcs[echo.payload.npcId] : undefined;
+    if (!npc || !npc.alive) return null;
+    return {
+      id: uid(state, "evt"),
+      templateId: "echo_ally_betrayal",
+      eyebrow: "同道反水 · 心魔誓破",
+      title: `${npc.name}突然对你发难`,
+      regionId: regId,
+      npcIds: [npc.id],
+      isMajor: true,
+      payload: { npcId: npc.id },
+      body:
+        `夜色微沉，原本与你约定守望相助的【${npc.name}】竟悄然封住退路！他冷冷一笑：\n\n「乱世求仙，哪有永远的盟友？交出身上的灵石与灵材，我留你全尸。」`,
+      choices: [
+        { id: "duel_betrayer", label: "冷笑迎战，清理门户", sublabel: "进入多回合斗法" },
+        { id: "bribe_betrayer", label: "抛下 12 灵石换得脱身", costHint: "需 12 灵石" },
+        { id: "bluff_betrayer", label: "虚张声势，点破他身后似有追兵", sublabel: "靠遮蔽与运气骇退对方" },
+      ],
+    };
+  }
+
+  if (echo.kind === "wounded_repay") {
+    const npc = echo.payload?.npcId ? state.npcs[echo.payload.npcId] : undefined;
+    if (!npc || !npc.alive) return null;
+    return {
+      id: uid(state, "evt"),
+      templateId: "echo_wounded_repay",
+      eyebrow: "善念回声 · 投桃报李",
+      title: `${npc.name}登门还恩`,
+      regionId: regId,
+      npcIds: [npc.id],
+      isMajor: false,
+      payload: { npcId: npc.id },
+      body:
+        `当初你在山野随手相助的【${npc.name}】已然伤愈。他郑重抱拳，奉上一枚罕见灵材与几块碎灵石，愿与你结下真正的同道之谊。`,
+      choices: [
+        { id: "accept_gift", label: "坦然收下，结为真正盟友", sublabel: "得灵石与灵草，并添一名可信同道" },
+        { id: "ask_alchemy", label: "换作请教几手控火炼丹心得", sublabel: "大幅提升炼丹技艺" },
+      ],
+    };
+  }
+
   return null;
 }
 
@@ -623,22 +708,93 @@ function maybeGeneratePlayerEvent(state: WorldState): ActiveEvent | null {
   const reg = state.regions[p.locationId];
   const hereNpcs = Object.values(state.npcs).filter((n) => n.alive && n.locationId === reg.id);
   const mature = reg.resources.filter((r) => r.maturingDays <= 0);
+  const woundedNpc = Object.values(state.npcs).find(
+    (n) => n.alive && n.hp < n.maxHp * 0.72 && n.locationId === reg.id
+  );
+  const notoriousKiller = Object.values(state.npcs).find(
+    (n) =>
+      n.alive &&
+      (n.trueProfile.alignment === "evil" ||
+        state.chronicle.some((c) => c.title.includes("陨落") && c.npcIds?.includes(n.id)))
+  );
 
   // Trigger chance influenced by luck, danger, and skyAttention
-  const baseChance = 0.42 + reg.danger * 0.003 + p.luck.tribulation * 0.002 + p.luck.destiny * 0.002;
-  if (nextRand(state) > Math.min(0.88, baseChance)) return null;
+  const baseChance = 0.44 + reg.danger * 0.003 + p.luck.tribulation * 0.002 + p.luck.destiny * 0.002;
+  if (nextRand(state) > Math.min(0.9, baseChance)) return null;
 
   const candidates: { value: string; weight: number }[] = [
     { value: "herb_contention", weight: mature.length > 0 ? 34 + reg.rumorHeat * 0.35 : 0 },
-    { value: "npc_encounter", weight: hereNpcs.length > 0 ? 38 : 0 },
+    { value: "npc_encounter", weight: hereNpcs.length > 0 ? 32 : 0 },
+    { value: "injured_stranger", weight: woundedNpc ? 28 : 0 },
+    { value: "secret_auction", weight: reg.id === "bamboo_market" || reg.id === "cold_river" ? 26 : 6 },
+    { value: "bounty_board", weight: !state.activeBounty && notoriousKiller && (reg.id === "bamboo_market" || reg.id === "cold_river") ? 24 : 0 },
     { value: "cave_whisper", weight: reg.id === "red_cliff" || p.luck.destiny >= 58 ? 22 : 8 },
-    { value: "market_rumor", weight: reg.id === "bamboo_market" || reg.id === "cold_river" ? 30 : 12 },
+    { value: "market_rumor", weight: reg.id === "bamboo_market" || reg.id === "cold_river" ? 24 : 10 },
     { value: "tribulation_omen", weight: p.skyAttention >= 30 || p.luck.tribulation >= 55 ? 20 + p.skyAttention * 0.4 : 4 },
     { value: "serene_insight", weight: 16 + p.luck.fortune * 0.25 },
   ];
 
   const picked = weightedPick(state, candidates);
   if (!picked) return null;
+
+  if (picked === "injured_stranger" && woundedNpc) {
+    return {
+      id: uid(state, "evt"),
+      templateId: "injured_stranger",
+      eyebrow: `${reg.name} · 血迹未干`,
+      title: `石壁下的重伤修士`,
+      regionId: reg.id,
+      npcIds: [woundedNpc.id],
+      isMajor: false,
+      payload: { npcId: woundedNpc.id },
+      body: `拐入背风松林时，你撞见靠墙喘息的【${woundedNpc.name}】（${woundedNpc.observedMask.title}，${REALMS[woundedNpc.realmIdx]}）。他衣衫浸血，警惕地扣住袖底，气息已然不稳。`,
+      choices: [
+        { id: "heal_stranger", label: "耗 6 灵石赠药护法片刻", costHint: "需 6 灵石", sublabel: "可能结下真盟友，也可能救了白眼狼" },
+        { id: "rob_wounded", label: "趁火打劫，出手夺其囊中物", sublabel: "来财极快，但结死仇且升劫数" },
+        { id: "leave_quietly", label: "佯装未见，退入雾里", sublabel: "洁身自好，不沾是非" },
+      ],
+    };
+  }
+
+  if (picked === "secret_auction") {
+    const lotName = pick(state, ["百年青芝", "紫电雷击木", "太阴残卷", "赤纹火参"]);
+    const bidder = hereNpcs.length > 0 ? pick(state, hereNpcs).name : "斗笠客";
+    return {
+      id: uid(state, "evt"),
+      templateId: "secret_auction",
+      eyebrow: `${reg.name} · 子夜暗拍`,
+      title: `雾灯夜拍：【${lotName}】`,
+      regionId: reg.id,
+      npcIds: [],
+      isMajor: false,
+      payload: { lotName },
+      body: `后巷提灯引你进了一处隐秘石庭。台上压轴之物正是【${lotName}】，台下【${bidder}】等数位散修目光灼灼，起拍价只需 12 灵石，可一旦落槌，走出门怕也要防人盯梢。`,
+      choices: [
+        { id: "bid_normal", label: "出价 12 灵石稳稳竞拍", costHint: "需 12 灵石", sublabel: "低价捡漏或遭抬价" },
+        { id: "bid_high", label: "砸 18 灵石强压全场拿下", costHint: "需 18 灵石", sublabel: "十拿九稳，却易招财露白" },
+        { id: "observe_auction", label: "隐于后排不出声，记下拍得者气息", sublabel: "省钱避祸，长一丝眼力" },
+      ],
+    };
+  }
+
+  if (picked === "bounty_board" && notoriousKiller) {
+    const reward = randInt(state, 24, 42);
+    return {
+      id: uid(state, "evt"),
+      templateId: "bounty_board",
+      eyebrow: `${reg.name} · 暗榜悬赏`,
+      title: `茶肆告示：追缉【${notoriousKiller.name}】`,
+      regionId: reg.id,
+      npcIds: [notoriousKiller.id],
+      isMajor: false,
+      payload: { npcId: notoriousKiller.id, reward },
+      body: `青竹墙角多出一张朱笔小榜：近日多起争端背后都有【${notoriousKiller.name}】的影子，有苦主暗中悬赏 ${reward} 灵石，若能在斗法中击败并搜身验证，自可兑付。`,
+      choices: [
+        { id: "take_bounty", label: `揭下悬赏榜（赏金 ${reward} 灵石）`, sublabel: "以后遇上对方出手击败即可兑奖" },
+        { id: "ignore_bounty", label: "转身离开，不惹麻烦", sublabel: "保命要紧" },
+      ],
+    };
+  }
 
   if (picked === "herb_contention" && mature.length > 0) {
     const res = mature[0];
@@ -951,23 +1107,29 @@ export function applyChoice(raw: WorldState, choiceId: string): WorldState {
           hints.push({ tone: "ink", label: "慢了一步，空手而归" });
         }
       } else {
-        // rush_grab
-        const chance = 0.35 + getPlayerPower(state) / 190 + p.luck.fortune * 0.002 - (npc ? npc.power / 240 : 0);
-        if (res && nextRand(state) < clamp(chance, 0.2, 0.85)) {
+        // rush_grab -> interactive duel when rival is present!
+        if (npc && npc.alive && res) {
+          state.activeDuel = createDuel(state, npc, `争夺【${res.name}】`, {
+            resourceId: res.id,
+            bonusStones: Math.round(res.value * 0.35),
+          });
+          state.activeEvent = null;
+          state.lastResolution = null;
+          return state;
+        }
+        const chance = 0.45 + getPlayerPower(state) / 180 + p.luck.fortune * 0.002;
+        if (res && nextRand(state) < clamp(chance, 0.25, 0.88)) {
           p.battlesWon += 1;
-          addItem(state, { id: res.id, name: res.name, kind: res.kind, rarity: res.rarity, effectHint: "冒险夺得的灵物，可直接炼化", usable: res.kind === "herb" || res.kind === "pill" });
+          addItem(state, { id: res.id, name: res.name, kind: res.kind, rarity: res.rarity, effectHint: "冒险夺得的灵物，可入丹炉或直接炼化", usable: res.kind === "herb" || res.kind === "pill" });
           reg.resources = reg.resources.filter((r) => r.id !== resId);
-          p.skyAttention = clamp(p.skyAttention + 8, 0, 100);
-          shiftLuck(state, { tribulation: 6 });
-          if (npc) {
-            scheduleEcho(state, randInt(state, 5, 11), `夺宝那日留下的气息似乎被人暗中追查。`, "ambush_retaliation", { npcId: npc.id });
-          }
-          narrative = `电光火石间你抢先一步摄走【${res.name}】！身后传来怒喝，这一份仇恨怕是没那么容易翻篇。`;
-          hints.push({ tone: "jade", label: `夺得【${res.name}】` }, { tone: "cinnabar", label: "恐遭日后报复" });
+          p.skyAttention = clamp(p.skyAttention + 6, 0, 100);
+          shiftLuck(state, { tribulation: 5 });
+          narrative = `电光火石间你抢先一步摄走【${res.name}】！`;
+          hints.push({ tone: "jade", label: `夺得【${res.name}】` });
         } else {
-          const dmg = randInt(state, 16, 30);
+          const dmg = randInt(state, 12, 24);
           damagePlayer(state, dmg, `${reg.name}夺宝冲突`);
-          narrative = `抢夺之中劲风倒卷，你被震飞撞在青石上，气血剧损 ${dmg}，未能拿到灵物。`;
+          narrative = `抢夺之中禁制劲风倒卷，你受创 ${dmg}，未能拿到灵物。`;
           hints.push({ tone: "cinnabar", label: `夺宝受创 -${dmg} 血` });
         }
       }
@@ -976,23 +1138,25 @@ export function applyChoice(raw: WorldState, choiceId: string): WorldState {
         if (npc.trueProfile.alignment === "righteous") {
           const br = gainCultivation(state, 28);
           p.spiritStones += 14;
+          if (!p.allies.includes(npc.id)) p.allies.push(npc.id);
           touchNpcRelation(state, npc.id, { trust: 28, trustworthy: true, note: "共探灵泉信守承诺，分润极公道" });
           narrative = `此行出奇顺利。${npc.name}果真重诺，不仅分你半数灵石，还替你护法吐纳${br ? `，${br}` : ""}。`;
-          hints.push({ tone: "jade", label: "善缘回报：灵石 +14，修为大进" });
+          hints.push({ tone: "jade", label: "善缘回报：灵石 +14，结为同道" });
         } else if (npc.trueProfile.alignment === "evil") {
-          const dmg = randInt(state, 18, 32);
-          damagePlayer(state, dmg, `${npc.name}设局`);
-          const lost = Math.min(p.spiritStones, 10);
-          p.spiritStones -= lost;
-          touchNpcRelation(state, npc.id, { trust: -60, suspicion: 65, hostile: true, note: "引你入谷实为设局劫掠，已撕破伪装" });
-          narrative = `刚入雾谷，退路便被暗符封死！${npc.name}面具尽碎，冷笑着劫走你 ${lost} 灵石，留你带伤逃出！`;
-          hints.push({ tone: "cinnabar", label: `中计！气血 -${dmg}，失 ${lost} 灵石` });
+          touchNpcRelation(state, npc.id, { trust: -60, suspicion: 75, hostile: true, note: "引你入谷实为设局劫掠，已撕破伪装" });
+          state.activeDuel = createDuel(state, npc, "识破邪修设局反击", { bonusStones: 20 });
+          state.activeEvent = null;
+          state.lastResolution = null;
+          return state;
         } else {
           // opportunist/selfish
           if (nextRand(state) < 0.52) {
             p.spiritStones += 10;
             gainCultivation(state, 14);
             touchNpcRelation(state, npc.id, { trust: 10 });
+            if (npc.trueProfile.deception >= 68) {
+              scheduleEcho(state, randInt(state, 6, 12), `与${npc.name}分别后，总觉得背后偶有窥视。`, "ally_betrayal", { npcId: npc.id });
+            }
             narrative = `途中险象环生，${npc.name}虽算计得精细，却也算各自得了些实惠。`;
             hints.push({ tone: "amber", label: "各取所需：灵石 +10" });
           } else {
@@ -1038,20 +1202,15 @@ export function applyChoice(raw: WorldState, choiceId: string): WorldState {
         narrative = "你抛出灵石假意约定三日后再谈，趁他低眸一刹转身没入暗巷。";
         hints.push({ tone: "amber", label: "破财消灾 -8 灵石" });
       } else if (choiceId === "strike_first") {
-        const win = getPlayerPower(state) + randInt(state, -10, 25) >= state.npcs["shen_qinghe"].power;
-        if (win) {
-          state.npcs["shen_qinghe"].hp -= 38;
-          p.battlesWon += 1;
-          p.spiritStones += 22;
-          gainCultivation(state, 26);
-          narrative = "你抓住他大意的一瞬狠辣出手！沈清河闷哼吐血，仓皇遁入夜雨，丢下一只鼓囊囊的锦袋。";
-          hints.push({ tone: "jade", label: "重创沈清河，获灵石 +22" });
-        } else {
-          const dmg = randInt(state, 22, 36);
-          damagePlayer(state, dmg, "沈清河反击");
-          narrative = "你剑势刚起便被他以诡异灰雾震退，胸口剧痛受创，幸得借乱雨脱身。";
-          hints.push({ tone: "cinnabar", label: `激战受创 -${dmg} 血` });
+        const shen = state.npcs["shen_qinghe"];
+        if (shen && shen.alive) {
+          state.activeDuel = createDuel(state, shen, "夜雾反杀追玉人", { bonusStones: 26 });
+          state.activeEvent = null;
+          state.lastResolution = null;
+          return state;
         }
+        narrative = "你抢先出招，却扑了个空。";
+        hints.push({ tone: "ink", label: "对手已遁" });
       } else {
         const dmg = randInt(state, 8, 16);
         damagePlayer(state, dmg, "夜雾逃遁");
@@ -1071,10 +1230,11 @@ export function applyChoice(raw: WorldState, choiceId: string): WorldState {
         note: "经林无忧证实：其真实面目乃专猎散修的邪修「青衫煞」",
       });
       if (choiceId === "accept_alliance") {
+        if (!p.allies.includes("lin_wuyou")) p.allies.push("lin_wuyou");
         addItem(state, { id: "item-warm-pill", name: "温脉丹", kind: "pill", rarity: "rare", effectHint: "服下可大增修为并愈伤", usable: true });
         shiftLuck(state, { fortune: 10 });
         narrative = "你收下温脉丹，与这位断剑女修在檐下击掌为约。乱世求仙，能有一位可信之人已是莫大幸事。";
-        hints.push({ tone: "jade", label: "得【温脉丹】" }, { tone: "amber", label: "揭穿沈清河真面目" });
+        hints.push({ tone: "jade", label: "得【温脉丹】，林无忧结盟" }, { tone: "amber", label: "揭穿沈清河真面目" });
       } else if (choiceId === "ask_technique") {
         gainCultivation(state, 35);
         shiftLuck(state, { destiny: 6 });
@@ -1110,18 +1270,110 @@ export function applyChoice(raw: WorldState, choiceId: string): WorldState {
         narrative = "你震碎灵符借烟雾翻墙脱身，只被冷风划伤了手臂。";
         hints.push({ tone: "amber", label: "险境突围 -8 血" });
       } else {
-        if (nextRand(state) < 0.55) {
-          p.battlesWon += 1;
-          p.spiritStones += 16;
-          gainCultivation(state, 18);
-          narrative = "你反手迎击竟逼退了伏击者，还顺势缴获了对方随身的灵石袋！";
-          hints.push({ tone: "jade", label: "反杀击退：灵石 +16" });
-        } else {
-          const dmg = randInt(state, 18, 30);
-          damagePlayer(state, dmg, "暗巷伏击");
-          narrative = `暗处冷矢防不胜防，你带伤 ${dmg} 才勉强挣脱。`;
-          hints.push({ tone: "cinnabar", label: `受创 -${dmg} 血` });
+        const attacker = npc && npc.alive ? npc : state.npcs["han_tie"];
+        if (attacker && attacker.alive) {
+          state.activeDuel = createDuel(state, attacker, "暗巷迎击伏击者", { bonusStones: 18 });
+          state.activeEvent = null;
+          state.lastResolution = null;
+          return state;
         }
+        narrative = "伏击者见势不妙，转身消失在夜雾之中。";
+        hints.push({ tone: "jade", label: "敌影遁去" });
+      }
+    } else if (tpl === "echo_ally_betrayal" && npc) {
+      p.allies = p.allies.filter((id) => id !== npc.id);
+      touchNpcRelation(state, npc.id, { trust: -70, suspicion: 100, hostile: true, note: "背弃誓言背后反水" });
+      if (choiceId === "bribe_betrayer" && p.spiritStones >= 12) {
+        p.spiritStones -= 12;
+        narrative = `你冷冷掷下 12 灵石脱身而去，也将${npc.name}记上了必报之账。`;
+        hints.push({ tone: "cinnabar", label: "破盟 -12 灵石" });
+      } else if (choiceId === "bluff_betrayer" && nextRand(state) < 0.42 + p.luck.veil * 0.005) {
+        shiftLuck(state, { veil: 6 });
+        narrative = `你镇定自若点破远处林中气息异动，${npc.name}生怕中伏，骂骂咧咧闪身退走！`;
+        hints.push({ tone: "jade", label: "惊退叛徒" });
+      } else {
+        state.activeDuel = createDuel(state, npc, "清理背盟叛徒", { bonusStones: 24 });
+        state.activeEvent = null;
+        state.lastResolution = null;
+        return state;
+      }
+    } else if (tpl === "echo_wounded_repay" && npc) {
+      if (choiceId === "ask_alchemy") {
+        p.alchemySkill = clamp(p.alchemySkill + 18, 0, 100);
+        narrative = `${npc.name}倾囊相授控火收丹之法，你受益匪浅。`;
+        hints.push({ tone: "jade", label: "炼丹技艺 +18" });
+      } else {
+        p.spiritStones += 16;
+        addItem(state, { id: uid(state, "herb"), name: "百年青芝", kind: "herb", rarity: "rare", effectHint: "极佳的破障炼丹主材", usable: false });
+        if (!p.allies.includes(npc.id)) p.allies.push(npc.id);
+        touchNpcRelation(state, npc.id, { trust: 36, trustworthy: true, note: "伤愈登门重谢，愿结生死之谊" });
+        narrative = `你收下【百年青芝】与 16 灵石，从此山野之中又多了一位可信的同道。`;
+        hints.push({ tone: "jade", label: "得【百年青芝】、灵石 +16" });
+      }
+    } else if (tpl === "injured_stranger" && npc) {
+      if (choiceId === "heal_stranger" && p.spiritStones >= 6) {
+        p.spiritStones -= 6;
+        npc.hp = Math.min(npc.maxHp, npc.hp + 30);
+        shiftLuck(state, { fortune: 8 });
+        touchNpcRelation(state, npc.id, { trust: 26, debt: 1, note: "危难之际得你出手相助" });
+        if (npc.trueProfile.alignment === "righteous") {
+          scheduleEcho(state, randInt(state, 5, 9), `似有故人念及你的救命之恩，正四处打听你的下落。`, "wounded_repay", { npcId: npc.id });
+        } else if (npc.trueProfile.alignment === "evil") {
+          scheduleEcho(state, randInt(state, 6, 10), `那位被你救起的修士眼底藏着一丝冷意，恐非善类。`, "ally_betrayal", { npcId: npc.id });
+        }
+        narrative = `你替${npc.name}止住伤势，他眼神复杂地深深望了你一眼，抱拳消失在松雾中。`;
+        hints.push({ tone: "jade", label: "耗 6 灵石施援" }, { tone: "amber", label: "种下未知因果" });
+      } else if (choiceId === "rob_wounded") {
+        touchNpcRelation(state, npc.id, { trust: -65, hostile: true, note: "曾趁其重伤出手劫掠" });
+        shiftLuck(state, { tribulation: 10 });
+        p.skyAttention = clamp(p.skyAttention + 6, 0, 100);
+        const stones = randInt(state, 10, 22);
+        p.spiritStones += stones;
+        narrative = `你冷面搜刮走 ${stones} 灵石，对方捂着伤口死死盯住你的背影。`;
+        hints.push({ tone: "amber", label: `得灵石 +${stones}` }, { tone: "cinnabar", label: "劫数骤涨" });
+      } else {
+        narrative = "你收敛气息绕道而去，没有沾染这场是非。";
+        hints.push({ tone: "ink", label: "明哲保身" });
+      }
+    } else if (tpl === "secret_auction") {
+      const lotName = String(evt.payload?.lotName || "百年青芝");
+      if (choiceId === "bid_high" && p.spiritStones >= 18) {
+        p.spiritStones -= 18;
+        addItem(state, { id: uid(state, "lot"), name: lotName, kind: lotName.includes("残卷") ? "manual" : "herb", rarity: "rare", effectHint: "子夜暗拍重金购得的罕见灵材", usable: false });
+        p.skyAttention = clamp(p.skyAttention + 6, 0, 100);
+        scheduleEcho(state, randInt(state, 4, 8), `暗拍散场时，似乎有人远远记住了你的斗笠轮廓。`, "ambush_retaliation");
+        narrative = `一锤定音！你耗费 18 灵石强压全场收入【${lotName}】，但也惹来了几道不怀好意的目光。`;
+        hints.push({ tone: "jade", label: `拍得【${lotName}】` }, { tone: "cinnabar", label: "财露白，恐招尾随" });
+      } else if (choiceId === "bid_normal" && p.spiritStones >= 12) {
+        if (nextRand(state) < 0.56 + p.luck.fortune * 0.003) {
+          p.spiritStones -= 12;
+          addItem(state, { id: uid(state, "lot"), name: lotName, kind: lotName.includes("残卷") ? "manual" : "herb", rarity: "rare", effectHint: "子夜暗拍捡漏所得灵材", usable: false });
+          narrative = `意外冷门！只花 12 灵石便稳稳将【${lotName}】收入囊中。`;
+          hints.push({ tone: "jade", label: `捡漏【${lotName}】` });
+        } else {
+          narrative = "有人在最后一息恶意抬价，你权衡之下及时收手。";
+          hints.push({ tone: "ink", label: "未曾拍得，保全灵石" });
+        }
+      } else {
+        shiftLuck(state, { veil: 5 });
+        narrative = "你缩在阴影里静观全场，虽未出手，却看清了几位常客的脾性。";
+        hints.push({ tone: "jade", label: "遮蔽微升" });
+      }
+    } else if (tpl === "bounty_board" && npc) {
+      const reward = Number(evt.payload?.reward || 28);
+      if (choiceId === "take_bounty") {
+        state.activeBounty = {
+          targetNpcId: npc.id,
+          posterName: "匿名字号",
+          rewardStones: reward,
+          postedDay: state.day,
+          reason: "山野血债悬赏",
+        };
+        narrative = `你揭下朱笔悬赏。今后若在五方相遇【${npc.name}】，前往「众生」页发起挑战或迎战击败并搜身，即可领取 ${reward} 灵石赏金！`;
+        hints.push({ tone: "amber", label: `接取悬赏：${npc.name}（${reward} 灵石）` });
+      } else {
+        narrative = "你扫过告示便转身离去。";
+        hints.push({ tone: "ink", label: "未揭榜文" });
       }
     } else if (tpl === "cave_whisper") {
       if (choiceId === "enter_deep") {
@@ -1226,20 +1478,52 @@ export function applyChoice(raw: WorldState, choiceId: string): WorldState {
 export function performAction(raw: WorldState, action: PlayerAction): WorldState {
   const state = cloneState(raw);
   if (!state.player.alive || state.player.ending) return state;
-  if (state.activeEvent && action.type !== "use_item") return state;
+  if ((state.activeEvent || state.activeDuel) && action.type !== "use_item") return state;
 
   const p = state.player;
   const reg = state.regions[p.locationId];
   state.offlineSummary = null;
+
+  if (action.type === "challenge_npc") {
+    const npc = state.npcs[action.npcId];
+    if (!npc || !npc.alive || npc.locationId !== p.locationId) return state;
+    const isBounty = state.activeBounty?.targetNpcId === npc.id;
+    state.activeDuel = createDuel(
+      state,
+      npc,
+      isBounty ? "追缉悬赏要犯" : "切磋试探",
+      { bonusStones: isBounty ? 20 : 14 }
+    );
+    state.lastResolution = null;
+    return state;
+  }
 
   if (action.type === "use_item") {
     const item = p.inventory.find((i) => i.id === action.itemId);
     if (!item || !item.usable || item.qty <= 0) return state;
     item.qty -= 1;
     if (item.qty <= 0) p.inventory = p.inventory.filter((i) => i.id !== item.id);
-    if (item.name.includes("止血")) {
-      p.hp = Math.min(p.maxHp, p.hp + 28);
-      state.lastResolution = { title: `敷用【${item.name}】`, narrative: "伤口凉意散开，气血恢复了 28 点。", hints: [{ tone: "jade", label: "气血 +28" }], day: state.day };
+    const isSupreme = item.name.includes("极品");
+    const isGood = item.name.includes("良品");
+    if (item.name.includes("止血") || item.name.includes("温脉疗伤")) {
+      const amt = item.name.includes("止血") ? 28 : isSupreme ? 65 : isGood ? 48 : 32;
+      p.hp = Math.min(p.maxHp, p.hp + amt);
+      state.lastResolution = { title: `敷用【${item.name}】`, narrative: `伤口凉意散开，气血恢复了 ${amt} 点。`, hints: [{ tone: "jade", label: `气血 +${amt}` }], day: state.day };
+    } else if (item.name.includes("敛息匿影")) {
+      const vGain = isSupreme ? 18 : isGood ? 12 : 8;
+      const aDrop = isSupreme ? 16 : isGood ? 11 : 7;
+      shiftLuck(state, { veil: vGain, tribulation: -aDrop });
+      p.skyAttention = clamp(p.skyAttention - aDrop, 0, 100);
+      state.lastResolution = { title: `服食【${item.name}】`, narrative: `周身灵压如云入水，外人再难窥探你的踪迹与深浅。`, hints: [{ tone: "jade", label: `遮蔽大增，关注 -${aDrop}` }], day: state.day };
+    } else if (item.name.includes("破障淬骨")) {
+      const gain = isSupreme ? 90 : isGood ? 68 : 46;
+      const br = gainCultivation(state, gain);
+      p.hp = Math.min(p.maxHp, p.hp + 20);
+      state.lastResolution = { title: `炼化【${item.name}】`, narrative: `磅礴药力直冲气海瓶颈${br ? `，当场${br}` : ""}！`, hints: [{ tone: "amber", label: `道行 +${gain}` }], day: state.day };
+    } else if (item.name.includes("凝气丹")) {
+      const gain = isSupreme ? 48 : isGood ? 34 : 22;
+      const br = gainCultivation(state, gain);
+      state.lastResolution = { title: `服食【${item.name}】`, narrative: `清凉药气循经脉走过一周天${br ? `，顺势${br}` : ""}。`, hints: [{ tone: "jade", label: `道行 +${gain}` }], day: state.day };
     } else {
       p.hp = Math.min(p.maxHp, p.hp + 24);
       const br = gainCultivation(state, 32);
@@ -1413,6 +1697,28 @@ export function performAction(raw: WorldState, action: PlayerAction): WorldState
   return state;
 }
 
+const DUEL_CBS: DuelCallbacks = {
+  addChronicle,
+  addItem,
+  gainCultivation,
+  damagePlayer,
+  shiftLuck,
+  touchNpcRelation,
+  getPlayerPower,
+};
+
+export function performDuelMove(state: WorldState, move: DuelMove): WorldState {
+  return stepDuelRound(state, move, DUEL_CBS);
+}
+
+export function performDuelAftermath(state: WorldState, action: DuelAftermath): WorldState {
+  return resolveDuelAftermath(state, action, DUEL_CBS);
+}
+
+export function performRefinePill(state: WorldState, recipeId: string): WorldState {
+  return refinePill(state, recipeId, addChronicle, damagePlayer);
+}
+
 const STORAGE_KEY = "dust_and_tribulation_save_v1";
 
 export function loadSavedWorld(): WorldState | null {
@@ -1421,6 +1727,13 @@ export function loadSavedWorld(): WorldState | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as WorldState;
     if (!parsed || parsed.version !== 1 || !parsed.player || !parsed.regions) return null;
+    // Migrate Week 1 saves safely
+    if (parsed.activeDuel === undefined) parsed.activeDuel = null;
+    if (parsed.activeBounty === undefined) parsed.activeBounty = null;
+    if (parsed.lastAlchemy === undefined) parsed.lastAlchemy = null;
+    if (parsed.player.alchemySkill === undefined) parsed.player.alchemySkill = 10;
+    if (!Array.isArray(parsed.player.allies)) parsed.player.allies = [];
+    if (parsed.player.bountyClaims === undefined) parsed.player.bountyClaims = 0;
     return parsed;
   } catch {
     return null;
