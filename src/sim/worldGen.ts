@@ -19,29 +19,12 @@ export const OPENING_EVENTS: ActiveEvent[] = [
     npcIds: [],
     isOpening: true,
     isMajor: true,
-    body:
-      "暮雨初歇，山岚顺着断壁灌进青雨破庙。你原本只是避雨的凡俗游子，却在湿滑的石阶缝隙里，看见半枚裂开的青白灵玉正幽幽呼吸。\n\n檐角铜铃无风自响。直觉告诉你：这东西既能引你叩开仙门，也可能是一场灭顶之灾的信标。",
+    body: "暮雨歇，石阶缝里卧着半枚微光的青白灵玉。\n\n檐铃无风自响——是机缘，还是杀劫？",
     choices: [
-      {
-        id: "take_jade",
-        label: "拾起灵玉，贴身参悟",
-        sublabel: "先一步踏入微弱灵气感应",
-      },
-      {
-        id: "leave_bait",
-        label: "以湿泥掩半，留作诱饵",
-        sublabel: "退入梁柱阴影，静待谁来寻它",
-      },
-      {
-        id: "bury_jade",
-        label: "挖开青苔，深埋避劫",
-        sublabel: "只记下纹路，不急于沾染因果",
-      },
-      {
-        id: "search_shrine",
-        label: "先搜查破庙供桌与神龛",
-        sublabel: "庙中油灯尚温，或许不止灵玉一物",
-      },
+      { id: "take_jade", label: "拾起灵玉参悟", sublabel: "即刻入道，易招追踪" },
+      { id: "leave_bait", label: "掩泥留作诱饵", sublabel: "退入暗处静观来人" },
+      { id: "bury_jade", label: "深埋青苔避劫", sublabel: "稳妥藏锋，暂不沾因" },
+      { id: "search_shrine", label: "先搜供桌神龛", sublabel: "油灯尚温，或有线索" },
     ],
   },
 ];
@@ -66,33 +49,17 @@ export function buildOpeningNode(
       isOpening: true,
       isMajor: true,
       body: jadeTaken
-        ? "灵玉贴着掌心发烫不过片刻，山道上便浮起一盏昏黄油灯。来人青衫微湿，自称「竹烟散修」沈清河，笑容温润如春水：\n\n「小友夜宿荒庙，莫非避雨？方才我似觉这里有一缕故人遗玉的气息……」"
+        ? "青衫散修「沈清河」提灯微笑，衣襟微湿：\n「夜宿荒庙？方才似有故人遗玉气息……」"
         : jadeBuried
-        ? "青苔刚覆好，门外便传来极轻的踏水声。来人撑伞提灯，衣襟干爽得出奇，自称沈清河，目光却在石阶与你袖口间停了半息。\n\n「此处灵气散而未绝，小友可曾见过一枚裂纹青玉？」"
+        ? "来人自称沈清河，衣衫干爽反常，目光扫过石阶：\n「小友可曾见过一枚裂纹青玉？」"
         : lampChecked
-        ? "你在神龛暗格摸出一张残破符纸，字迹潦草：「勿信提灯青衫人」。话音未落，门外果然亮起一盏孤灯。自称沈清河的温润修士拱手微笑：\n\n「深夜打扰，敢问小友是否捡到一物？」"
-        : "石阶上灵玉半露。一盏油灯循山道而来，青衫修士沈清河止步阶前，神态温和，眼角却藏着一丝难掩的急迫：\n\n「这庙久无人烟，小友倒好胆色。不知可曾留意阶下异状？」",
+        ? "暗格残符写着「勿信提灯青衫人」。话音未落，沈清河微笑叩门：\n「敢问小友是否捡到一物？」"
+        : "青衫修士沈清河提灯止步，笑意温和却藏着急迫：\n「这庙久无人烟，可曾留意阶下异状？」",
       choices: [
-        {
-          id: "greet_honest",
-          label: "拱手示好，坦诚相待",
-          sublabel: "若对方真是善缘，或许能引路入门",
-        },
-        {
-          id: "stay_guarded",
-          label: "不动声色，借话锋试探",
-          sublabel: "压低呼吸，留意其袖中与灵息破绽",
-        },
-        {
-          id: "offer_clue",
-          label: "以残玉/线索交换入道情报",
-          sublabel: "不求白拿，只换一门引气口诀与坊市路引",
-        },
-        {
-          id: "slip_out",
-          label: "借风灭灯，翻窗遁入后山",
-          sublabel: "宁可错过机缘，也不与不明修士独处",
-        },
+        { id: "greet_honest", label: "拱手示好，坦诚相待", sublabel: "赌他确是善缘" },
+        { id: "stay_guarded", label: "不动声色，借话试探", sublabel: "留意袖底破绽" },
+        { id: "offer_clue", label: "以线索换口诀灵石", sublabel: "交易求利，结下因果" },
+        { id: "slip_out", label: "吹灯翻窗遁入后山", sublabel: "宁失机缘，不冒暗险" },
       ],
     };
   }
@@ -108,29 +75,12 @@ export function buildOpeningNode(
       npcIds: ["shen_qinghe", "lin_wuyou"],
       isOpening: true,
       isMajor: true,
-      body:
-        "风雨忽然一滞。庙后松林窜出第二道黑影——是个左肩渗血的灰衣女修（林无忧），脚步踉跄却反手扣住一枚铁蒺藜。沈清河脸色微变，袖底悄然滑出一缕极淡的灰白腥气！\n\n「交出残玉，我替你压住追兵。」女修喘息低喝，声音冷冽；沈清河却轻笑后退半步：「两位，不如坐下来分个清楚。」",
+      body: "负伤女修「林无忧」掠出松林，沈清河袖底滑出缕缕灰腥。\n\n「交玉，我替你挡追兵。」她喘息低喝。",
       choices: [
-        {
-          id: "help_wounded",
-          label: "递出止血散/引路护住伤者林无忧",
-          sublabel: "与负伤者共退，可能结下善缘亦可能沾上仇家",
-        },
-        {
-          id: "pit_two",
-          label: "将灵玉异象抛向二人之间",
-          sublabel: "借势制造混乱，坐收渔利或趁机脱身",
-        },
-        {
-          id: "side_shen",
-          label: "暂且站到看似稳重的沈清河一侧",
-          sublabel: "赌他实力与体面，先保眼下性命",
-        },
-        {
-          id: "play_mortal",
-          label: "熄灯缩角，装作受惊凡人",
-          sublabel: "抹去自身存在感，暗中记下二人手段",
-        },
+        { id: "help_wounded", label: "递药护住伤者林无忧", sublabel: "结善缘，惹怒沈清河" },
+        { id: "pit_two", label: "抛玉引二人互斗", sublabel: "混乱脱身，借势渔利" },
+        { id: "side_shen", label: "暂站沈清河一侧", sublabel: "先保眼下，暗埋祸根" },
+        { id: "play_mortal", label: "熄灯装作凡人观变", sublabel: "抹去存在，暗记手段" },
       ],
     };
   }
@@ -145,29 +95,12 @@ export function buildOpeningNode(
     npcIds: [],
     isOpening: true,
     isMajor: true,
-    body:
-      "子夜风雨终于散尽，破庙外云海翻涌，露出远山青绿的轮廓。经过今夜一遭，你已隐约感到天地间游离的微弱灵气正随呼吸进出经脉。\n\n五方山河各有气数，而今夜留在庙中的人物与因果，早已各自散入雾里。",
+    body: "风雨散尽，远山青绿初显。\n\n五方山河各有气数，就此启程。",
     choices: [
-      {
-        id: "go_market",
-        label: "赴竹烟坊市，听风声换丹药",
-        sublabel: "人多眼杂，消息灵通，风险适中",
-      },
-      {
-        id: "go_valley",
-        label: "循药香入云栖药谷",
-        sublabel: "灵草丰茂，但常有散修争抢",
-      },
-      {
-        id: "go_river",
-        label: "去寒江渡口，避开追踪",
-        sublabel: "鱼龙混杂，易遇流亡修士与奇遇",
-      },
-      {
-        id: "stay_temple",
-        label: "暂留青雨破庙吐纳稳固",
-        sublabel: "灵气虽薄，却能先理清今夜所得",
-      },
+      { id: "go_market", label: "赴竹烟坊市", sublabel: "消息灵通，风险适中" },
+      { id: "go_valley", label: "入云栖药谷", sublabel: "灵草丰茂，争端频发" },
+      { id: "go_river", label: "去寒江渡口", sublabel: "流亡驿道，善恶难测" },
+      { id: "stay_temple", label: "暂留青雨破庙", sublabel: "灵气虽薄，安稳消化" },
     ],
   };
 }
@@ -727,6 +660,8 @@ export function createInitialWorld(seedInput?: number): WorldState {
     lastAlchemy: null,
     lastResolution: null,
     offlineSummary: null,
+    lastSavedAt: Date.now(),
+    offlineClockEnabled: true,
   };
 
   // Seed subtle initial randomness so each run feels distinct from day 1

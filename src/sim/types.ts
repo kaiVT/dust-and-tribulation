@@ -250,6 +250,7 @@ export interface OfflineSummary {
   fromDay: number;
   toDay: number;
   daysElapsed: number;
+  awayMinutes?: number;
   stoppedReason?: string;
   highlights: string[];
   npcDeaths: string[];
@@ -330,6 +331,11 @@ export interface PlayerState {
   alchemySkill: number; // 0..100
   allies: string[];
   bountyClaims: number;
+  equipped?: {
+    robeId: string;
+    accessoryId: string;
+    crownId: string;
+  };
 }
 
 export interface WorldState {
@@ -351,6 +357,8 @@ export interface WorldState {
   lastAlchemy: AlchemyResult | null;
   lastResolution: ResolutionBanner | null;
   offlineSummary: OfflineSummary | null;
+  lastSavedAt: number;
+  offlineClockEnabled: boolean;
 }
 
 export type PlayerAction =
