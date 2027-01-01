@@ -1,0 +1,454 @@
+import { useEffect, useState } from "react";
+import {
+  Wind,
+  Moon,
+  Compass,
+  Clock,
+  ChevronRight,
+  Sparkles,
+  Leaf,
+  RotateCcw,
+} from "lucide-react";
+import {
+  applyChoice,
+  clearSavedWorld,
+  getLuckAuraSummary,
+  loadSavedWorld,
+  performAction,
+  saveWorld,
+} from "./sim/engine";
+import { createInitialWorld } from "./sim/worldGen";
+import { REALMS, REALM_MAX_CULT, RegionId, WorldState } from "./sim/types";
+import { FloatingDock, TabId } from "./components/FloatingDock";
+import { RollingNumber } from "./components/RollingNumber";
+import { WorldMapView } from "./components/WorldMapView";
+import { NpcRosterView } from "./components/NpcRosterView";
+import { ChronicleView } from "./components/ChronicleView";
+
+const BASE = import.meta.env.BASE_URL;
+
+export default function App() {
+  const [state, setState] = useState<WorldState>(() => loadSavedWorld() || createInitialWorld());
+  const [tab, setTab] = useState<TabId>("story");
+  const [simSheetOpen, setSimSheetOpen] = useState(false);
+
+  useEffect(() => {
+    saveWorld(state);
+  }, [state]);
+
+  const p = state.player;
+  const reg = state.regions[p.locationId];
+  const aura = getLuckAuraSummary(state);
+  const maxCult = REALM_MAX_CULT[p.realmIdx] || 100;
+  const cultPct = Math.min(100, Math.round((p.cultivation / maxCult) * 100));
+
+  const handleChoice = (choiceId: string) => {
+    setState((prev) => applyChoice(prev, choiceId));
+  };
+
+  const handleTravel = (target: RegionId) => {
+    setState((prev) => performAction(prev, { type: "travel", target }));
+    setTab("story");
+  };
+
+  const handleSimulate = (days: number) => {
+    setSimSheetOpen(false);
+    setState((prev) => performAction(prev, { type: "simulate", days }));
+    setTab("story");
+  };
+
+  const handleNewRun = (seed?: number) => {
+    clearSavedWorld();
+    setState(createInitialWorld(seed));
+    setTab("story");
+  };
+
+  return (
+    <div className="app-viewport">
+      <div className="shanshui-backdrop" aria-hidden="true" />
+
+      <main className="app-shell">
+        {/* Compact Top Status Header */}
+        <header className="status-bar">
+          <div className="status-row-top">
+            <div className="brand-group">
+              <h1 className="brand-title">尘劫录</h1>
+              <span className="realm-chip">{REALMS[p.realmIdx]}</span>
+            </div>
+            <span className="day-badge">
+              <Clock size={12} /> 第 <RollingNumber value={state.day} /> 日 · {reg.name}
+            </span>
+          </div>
+
+          <div className="kpi-strip">
+            <div className="kpi-item">
+              <span className="kpi-label">气血</span>
+              <strong className={`kpi-val ${p.hp <= p.maxHp * 0.35 ? "is-danger" : ""}`}>
+                <RollingNumber value={p.hp} />/{p.maxHp}
+              </strong>
+            </div>
+            <div className="kpi-item">
+              <span className="kpi-label">灵息</span>
+              <strong className="kpi-val">
+                <RollingNumber value={p.qi} />/{p.maxQi}
+              </strong>
+            </div>
+            <div className="kpi-item">
+              <span className="kpi-label">灵石</span>
+              <strong className="kpi-val">
+                <RollingNumber value={p.spiritStones} />
+              </strong>
+            </div>
+            <div className="kpi-item">
+              <span className="kpi-label">道行</span>
+              <strong className="kpi-val">
+                <RollingNumber key={p.realmIdx} value={cultPct} suffix="%" />
+              </strong>
+            </div>
+          </div>
+
+          <div className="cult-track" aria-label={`修为进度 ${cultPct}%`}>
+            <div className="cult-fill" style={{ width: `${cultPct}%` }} />
+          </div>
+        </header>
+
+        {/* ===== TAB 1: 道途 (Story / Action) ===== */}
+        {tab === "story" && (
+          <section className="tab-section">
+            {/* Ending Card */}
+            {p.ending && (
+              <div className="hero-event-card">
+                <div className="hero-art-wrap">
+                  <img
+                    src={`${BASE}art/ruined-shrine.jpg`}
+                    alt="山河远眺"
+                    className="hero-art-img"
+                  />
+                  <div className="hero-art-scrim" />
+                  <span className="hero-art-eyebrow">{p.ending.subtitle}</span>
+                </div>
+                <div className="hero-event-body">
+                  <h2 className="card-title">{p.ending.title}</h2>
+                  <p className="event-prose">{p.ending.summary}</p>
+                  <button
+                    type="button"
+                    className="primary-cta full-btn"
+                    onClick={() => handleNewRun()}
+                  >
+                    <RotateCcw size={15} /> 再入轮回（新命盘种子）
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Offline Simulation Digest */}
+            {!p.ending && state.offlineSummary && (
+              <div className="resolution-banner">
+                <div className="res-banner-title">
+                  <span>
+                    闭关推演 · 第 {state.offlineSummary.fromDay} → {state.offlineSummary.toDay} 日
+                  </span>
+                  <span className="hint-pill is-ink">
+                    历经 {state.offlineSummary.daysElapsed} 日
+                  </span>
+                </div>
+                {state.offlineSummary.stoppedReason && (
+                  <p className="res-banner-text">{state.offlineSummary.stoppedReason}</p>
+                )}
+                {state.offlineSummary.npcDeaths.length > 0 && (
+                  <div className="hint-row">
+                    {state.offlineSummary.npcDeaths.map((d) => (
+                      <span key={d} className="hint-pill is-cinnabar">
+                        陨落：{d}
+                      </span>
+                    ))}
+                  </div>
+                )}
+                {state.offlineSummary.highlights.length > 0 && (
+                  <ul className="clue-list">
+                    {state.offlineSummary.highlights.slice(0, 3).map((h) => (
+                      <li key={h}>{h}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+
+            {/* Previous Choice Resolution Banner */}
+            {!p.ending && !state.offlineSummary && state.lastResolution && (
+              <div className="resolution-banner">
+                <div className="res-banner-title">
+                  <span>{state.lastResolution.title}</span>
+                  <span className="kpi-label">第 {state.lastResolution.day} 日</span>
+                </div>
+                <p className="res-banner-text">{state.lastResolution.narrative}</p>
+                {state.lastResolution.hints.length > 0 && (
+                  <div className="hint-row">
+                    {state.lastResolution.hints.map((h, i) => (
+                      <span key={`${h.label}-${i}`} className={`hint-pill is-${h.tone}`}>
+                        {h.label}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Active Event Card */}
+            {!p.ending && state.activeEvent && (
+              <article className="hero-event-card">
+                {state.activeEvent.sceneArt === "ruined-shrine" && (
+                  <div className="hero-art-wrap">
+                    <img
+                      src={`${BASE}art/ruined-shrine.jpg`}
+                      alt="青雨破庙雨夜"
+                      className="hero-art-img"
+                    />
+                    <div className="hero-art-scrim" />
+                    <span className="hero-art-eyebrow">{state.activeEvent.eyebrow}</span>
+                  </div>
+                )}
+                <div className="hero-event-body">
+                  {state.activeEvent.sceneArt !== "ruined-shrine" && (
+                    <span className="eyebrow">{state.activeEvent.eyebrow}</span>
+                  )}
+                  <h2 className="card-title">{state.activeEvent.title}</h2>
+                  <p className="event-prose">{state.activeEvent.body}</p>
+
+                  <div className="choices-list">
+                    {state.activeEvent.choices.map((c) => {
+                      const lackStones =
+                        (c.costHint?.includes("6") && p.spiritStones < 6) ||
+                        (c.costHint?.includes("8") && p.spiritStones < 8) ||
+                        (c.costHint?.includes("10") && p.spiritStones < 10) ||
+                        (c.costHint?.includes("12") && p.spiritStones < 12);
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          className="choice-btn"
+                          disabled={c.disabled || lackStones}
+                          style={lackStones ? { opacity: 0.48 } : undefined}
+                          onClick={() => handleChoice(c.id)}
+                        >
+                          <div>
+                            <div className="choice-main">{c.label}</div>
+                            {c.sublabel && <div className="choice-sub">{c.sublabel}</div>}
+                          </div>
+                          {c.costHint ? (
+                            <span className="choice-cost">{c.costHint}</span>
+                          ) : (
+                            <ChevronRight size={16} color="#848e91" />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </article>
+            )}
+
+            {/* Quiet Free-Play Action Deck when no event is blocking */}
+            {!p.ending && !state.activeEvent && (
+              <>
+                <div className="glass-card">
+                  <div className="region-detail-top">
+                    <div>
+                      <span className="eyebrow">
+                        {reg.weather} · 凶险 {reg.danger}
+                      </span>
+                      <h2 className="card-title">{reg.name}</h2>
+                    </div>
+                    <span className="pill-subtle">灵气 {reg.qiDensity}</span>
+                  </div>
+                  <p className="prose-muted">{reg.description}</p>
+
+                  <div className="action-grid">
+                    <button
+                      type="button"
+                      className="action-tile"
+                      onClick={() => setState((prev) => performAction(prev, { type: "meditate" }))}
+                    >
+                      <strong>
+                        <Wind size={15} color="#48776f" /> 静坐吐纳
+                      </strong>
+                      <span>耗 1 日 · 吸收地脉灵气</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="action-tile"
+                      onClick={() => setState((prev) => performAction(prev, { type: "scavenge" }))}
+                    >
+                      <strong>
+                        <Compass size={15} color="#a8762c" /> 探查灵机
+                      </strong>
+                      <span>耗 1 日 · 寻灵石或奇遇</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="action-tile"
+                      onClick={() => setState((prev) => performAction(prev, { type: "rest" }))}
+                    >
+                      <strong>
+                        <Moon size={15} color="#556066" /> 息心养神
+                      </strong>
+                      <span>耗 1 日 · 愈伤降劫</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="action-tile"
+                      onClick={() => setTab("map")}
+                    >
+                      <strong>
+                        <Leaf size={15} color="#48776f" /> 游历五方
+                      </strong>
+                      <span>前往其余仙境与坊市</span>
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    className="primary-cta full-btn"
+                    onClick={() => setSimSheetOpen(true)}
+                  >
+                    <Sparkles size={15} /> 闭关推演时间（世界同步运转）
+                  </button>
+                </div>
+              </>
+            )}
+
+            {/* Qualitative 4D Luck Aura Card (Non-Spoiling) */}
+            <div className="glass-card">
+              <div className="sub-block-title" style={{ marginBottom: 8 }}>
+                <Sparkles size={13} /> 模糊天机（随选择与潮汐波动）
+              </div>
+              <div className="aura-grid">
+                <div className="aura-cell">
+                  <span className="aura-k">天命</span>
+                  <span className="aura-v">{aura.destiny}</span>
+                </div>
+                <div className="aura-cell">
+                  <span className="aura-k">福缘</span>
+                  <span className="aura-v">{aura.fortune}</span>
+                </div>
+                <div className="aura-cell">
+                  <span className="aura-k">劫数</span>
+                  <span className="aura-v">{aura.tribulation}</span>
+                </div>
+                <div className="aura-cell">
+                  <span className="aura-k">遮蔽</span>
+                  <span className="aura-v">{aura.veil}</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Compact Inventory Card */}
+            {p.inventory.length > 0 && (
+              <div className="glass-card">
+                <div className="sub-block-title" style={{ marginBottom: 8 }}>
+                  随身行囊
+                </div>
+                <div className="inv-list">
+                  {p.inventory.map((item) => (
+                    <div key={item.id} className="inv-row">
+                      <div>
+                        <div className="inv-name">
+                          <span className={`rarity-dot is-${item.rarity}`} />
+                          {item.name} ×{item.qty}
+                        </div>
+                        <div className="inv-hint">{item.effectHint}</div>
+                      </div>
+                      {item.usable && p.alive && (
+                        <button
+                          type="button"
+                          className="icon-pill-btn"
+                          onClick={() =>
+                            setState((prev) =>
+                              performAction(prev, { type: "use_item", itemId: item.id })
+                            )
+                          }
+                        >
+                          使用
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* ===== TAB 2: 山河 (Map) ===== */}
+        {tab === "map" && (
+          <WorldMapView
+            state={state}
+            onTravel={handleTravel}
+            travelLocked={Boolean(state.activeEvent) || !p.alive || Boolean(p.ending)}
+          />
+        )}
+
+        {/* ===== TAB 3: 众生 (NPCs) ===== */}
+        {tab === "npcs" && <NpcRosterView state={state} />}
+
+        {/* ===== TAB 4: 世记 (Chronicle) ===== */}
+        {tab === "chronicle" && <ChronicleView state={state} onNewRun={handleNewRun} />}
+      </main>
+
+      {/* Floating Liquid Glass Capsule Dock */}
+      <FloatingDock
+        active={tab}
+        onChange={setTab}
+        onOpenSim={() => setSimSheetOpen(true)}
+        simDisabled={Boolean(state.activeEvent) || !p.alive || Boolean(p.ending)}
+        hasEventBadge={Boolean(state.activeEvent)}
+      />
+
+      {/* Offline / Fast-Forward Simulation Sheet */}
+      {simSheetOpen && (
+        <div
+          className="sheet-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="闭关推演"
+          onClick={() => setSimSheetOpen(false)}
+        >
+          <div className="sheet-panel" onClick={(e) => e.stopPropagation()}>
+            <div className="sheet-handle" />
+            <div>
+              <span className="eyebrow">离线模拟原型 · 安全断点</span>
+              <h3 className="card-title">闭关推演几日？</h3>
+              <p className="prose-muted" style={{ marginTop: 4, marginBottom: 0 }}>
+                推演期间，五方灵药会成熟、十二位修仙者会互相争抢与结怨；一旦遇重大事件或因果应验，将自动暂停等你亲手抉择。
+              </p>
+            </div>
+            <div className="sim-options">
+              <button type="button" className="sim-choice" onClick={() => handleSimulate(3)}>
+                <strong>3 日</strong>
+                <span>轻度吐纳</span>
+              </button>
+              <button type="button" className="sim-choice" onClick={() => handleSimulate(7)}>
+                <strong>7 日</strong>
+                <span>观风云变</span>
+              </button>
+              <button type="button" className="sim-choice" onClick={() => handleSimulate(14)}>
+                <strong>14 日</strong>
+                <span>半月沧桑</span>
+              </button>
+            </div>
+            <button
+              type="button"
+              className="secondary-btn"
+              onClick={() => {
+                setSimSheetOpen(false);
+                setState((prev) => performAction(prev, { type: "seclude_ending" }));
+              }}
+            >
+              厌倦尘嚣，就此隐遁山林（中途结局）
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

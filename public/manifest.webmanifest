@@ -1,0 +1,24 @@
+{
+  "name": "尘劫录 · Dust & Tribulation",
+  "short_name": "尘劫录",
+  "description": "高随机性与涌现式叙事的修仙世界模拟 — 气运无常，一念生劫",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F6F2E8",
+  "theme_color": "#F6F2E8",
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
