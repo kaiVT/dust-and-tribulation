@@ -6,7 +6,7 @@ import {
   Clock,
   ChevronRight,
   Sparkles,
-  Leaf,
+  Flame,
   RotateCcw,
 } from "lucide-react";
 import {
@@ -15,15 +15,20 @@ import {
   getLuckAuraSummary,
   loadSavedWorld,
   performAction,
+  performDuelAftermath,
+  performDuelMove,
+  performRefinePill,
   saveWorld,
 } from "./sim/engine";
 import { createInitialWorld } from "./sim/worldGen";
-import { REALMS, REALM_MAX_CULT, RegionId, WorldState } from "./sim/types";
+import { DuelAftermath, DuelMove, REALMS, REALM_MAX_CULT, RegionId, WorldState } from "./sim/types";
 import { FloatingDock, TabId } from "./components/FloatingDock";
 import { RollingNumber } from "./components/RollingNumber";
 import { WorldMapView } from "./components/WorldMapView";
 import { NpcRosterView } from "./components/NpcRosterView";
 import { ChronicleView } from "./components/ChronicleView";
+import { DuelView } from "./components/DuelView";
+import { AlchemySheet } from "./components/AlchemySheet";
 
 const BASE = import.meta.env.BASE_URL;
 
@@ -31,6 +36,7 @@ export default function App() {
   const [state, setState] = useState<WorldState>(() => loadSavedWorld() || createInitialWorld());
   const [tab, setTab] = useState<TabId>("story");
   const [simSheetOpen, setSimSheetOpen] = useState(false);
+  const [alchemyOpen, setAlchemyOpen] = useState(false);
 
   useEffect(() => {
     saveWorld(state);
@@ -41,9 +47,28 @@ export default function App() {
   const aura = getLuckAuraSummary(state);
   const maxCult = REALM_MAX_CULT[p.realmIdx] || 100;
   const cultPct = Math.min(100, Math.round((p.cultivation / maxCult) * 100));
+  const blockingAction = Boolean(state.activeEvent || state.activeDuel) || !p.alive || Boolean(p.ending);
 
   const handleChoice = (choiceId: string) => {
     setState((prev) => applyChoice(prev, choiceId));
+  };
+
+  const handleDuelMove = (move: DuelMove) => {
+    setState((prev) => performDuelMove(prev, move));
+  };
+
+  const handleDuelAftermath = (action: DuelAftermath) => {
+    setState((prev) => performDuelAftermath(prev, action));
+  };
+
+  const handleRefine = (recipeId: string) => {
+    setState((prev) => performRefinePill(prev, recipeId));
+    setAlchemyOpen(false);
+  };
+
+  const handleChallenge = (npcId: string) => {
+    setState((prev) => performAction(prev, { type: "challenge_npc", npcId }));
+    setTab("story");
   };
 
   const handleTravel = (target: RegionId) => {
@@ -112,7 +137,7 @@ export default function App() {
           </div>
         </header>
 
-        {/* ===== TAB 1: 道途 (Story / Action) ===== */}
+        {/* ===== TAB 1: 道途 (Story / Action / Duel) ===== */}
         {tab === "story" && (
           <section className="tab-section">
             {/* Ending Card */}
@@ -141,8 +166,18 @@ export default function App() {
               </div>
             )}
 
+            {/* Active Multi-Round Duel */}
+            {!p.ending && state.activeDuel && (
+              <DuelView
+                state={state}
+                duel={state.activeDuel}
+                onMove={handleDuelMove}
+                onAftermath={handleDuelAftermath}
+              />
+            )}
+
             {/* Offline Simulation Digest */}
-            {!p.ending && state.offlineSummary && (
+            {!p.ending && !state.activeDuel && state.offlineSummary && (
               <div className="resolution-banner">
                 <div className="res-banner-title">
                   <span>
@@ -174,8 +209,8 @@ export default function App() {
               </div>
             )}
 
-            {/* Previous Choice Resolution Banner */}
-            {!p.ending && !state.offlineSummary && state.lastResolution && (
+            {/* Previous Choice / Alchemy / Duel Resolution Banner */}
+            {!p.ending && !state.activeDuel && !state.offlineSummary && state.lastResolution && (
               <div className="resolution-banner">
                 <div className="res-banner-title">
                   <span>{state.lastResolution.title}</span>
@@ -195,7 +230,7 @@ export default function App() {
             )}
 
             {/* Active Event Card */}
-            {!p.ending && state.activeEvent && (
+            {!p.ending && !state.activeDuel && state.activeEvent && (
               <article className="hero-event-card">
                 {state.activeEvent.sceneArt === "ruined-shrine" && (
                   <div className="hero-art-wrap">
@@ -217,11 +252,9 @@ export default function App() {
 
                   <div className="choices-list">
                     {state.activeEvent.choices.map((c) => {
-                      const lackStones =
-                        (c.costHint?.includes("6") && p.spiritStones < 6) ||
-                        (c.costHint?.includes("8") && p.spiritStones < 8) ||
-                        (c.costHint?.includes("10") && p.spiritStones < 10) ||
-                        (c.costHint?.includes("12") && p.spiritStones < 12);
+                      const costMatch = c.costHint?.match(/(\d+)/);
+                      const costNum = costMatch ? Number(costMatch[1]) : 0;
+                      const lackStones = costNum > 0 && p.spiritStones < costNum;
                       return (
                         <button
                           key={c.id}
@@ -248,76 +281,74 @@ export default function App() {
               </article>
             )}
 
-            {/* Quiet Free-Play Action Deck when no event is blocking */}
-            {!p.ending && !state.activeEvent && (
-              <>
-                <div className="glass-card">
-                  <div className="region-detail-top">
-                    <div>
-                      <span className="eyebrow">
-                        {reg.weather} · 凶险 {reg.danger}
-                      </span>
-                      <h2 className="card-title">{reg.name}</h2>
-                    </div>
-                    <span className="pill-subtle">灵气 {reg.qiDensity}</span>
+            {/* Quiet Free-Play Action Deck */}
+            {!p.ending && !state.activeDuel && !state.activeEvent && (
+              <div className="glass-card">
+                <div className="region-detail-top">
+                  <div>
+                    <span className="eyebrow">
+                      {reg.weather} · 凶险 {reg.danger}
+                    </span>
+                    <h2 className="card-title">{reg.name}</h2>
                   </div>
-                  <p className="prose-muted">{reg.description}</p>
+                  <span className="pill-subtle">灵气 {reg.qiDensity}</span>
+                </div>
+                <p className="prose-muted">{reg.description}</p>
 
-                  <div className="action-grid">
-                    <button
-                      type="button"
-                      className="action-tile"
-                      onClick={() => setState((prev) => performAction(prev, { type: "meditate" }))}
-                    >
-                      <strong>
-                        <Wind size={15} color="#48776f" /> 静坐吐纳
-                      </strong>
-                      <span>耗 1 日 · 吸收地脉灵气</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="action-tile"
-                      onClick={() => setState((prev) => performAction(prev, { type: "scavenge" }))}
-                    >
-                      <strong>
-                        <Compass size={15} color="#a8762c" /> 探查灵机
-                      </strong>
-                      <span>耗 1 日 · 寻灵石或奇遇</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="action-tile"
-                      onClick={() => setState((prev) => performAction(prev, { type: "rest" }))}
-                    >
-                      <strong>
-                        <Moon size={15} color="#556066" /> 息心养神
-                      </strong>
-                      <span>耗 1 日 · 愈伤降劫</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="action-tile"
-                      onClick={() => setTab("map")}
-                    >
-                      <strong>
-                        <Leaf size={15} color="#48776f" /> 游历五方
-                      </strong>
-                      <span>前往其余仙境与坊市</span>
-                    </button>
-                  </div>
-
+                <div className="action-grid">
                   <button
                     type="button"
-                    className="primary-cta full-btn"
-                    onClick={() => setSimSheetOpen(true)}
+                    className="action-tile"
+                    onClick={() => setState((prev) => performAction(prev, { type: "meditate" }))}
                   >
-                    <Sparkles size={15} /> 闭关推演时间（世界同步运转）
+                    <strong>
+                      <Wind size={15} color="#48776f" /> 静坐吐纳
+                    </strong>
+                    <span>耗 1 日 · 吸收地脉灵气</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="action-tile"
+                    onClick={() => setState((prev) => performAction(prev, { type: "scavenge" }))}
+                  >
+                    <strong>
+                      <Compass size={15} color="#a8762c" /> 探查灵机
+                    </strong>
+                    <span>耗 1 日 · 寻灵石或奇遇</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="action-tile"
+                    onClick={() => setState((prev) => performAction(prev, { type: "rest" }))}
+                  >
+                    <strong>
+                      <Moon size={15} color="#556066" /> 息心养神
+                    </strong>
+                    <span>耗 1 日 · 愈伤降劫</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="action-tile"
+                    onClick={() => setAlchemyOpen(true)}
+                  >
+                    <strong>
+                      <Flame size={15} color="#b94437" /> 开炉炼丹
+                    </strong>
+                    <span>火候 {p.alchemySkill} · 炼化灵草</span>
                   </button>
                 </div>
-              </>
+
+                <button
+                  type="button"
+                  className="primary-cta full-btn"
+                  onClick={() => setSimSheetOpen(true)}
+                >
+                  <Sparkles size={15} /> 闭关推演时间（世界同步运转）
+                </button>
+              </div>
             )}
 
-            {/* Qualitative 4D Luck Aura Card (Non-Spoiling) */}
+            {/* Qualitative 4D Luck Aura Card */}
             <div className="glass-card">
               <div className="sub-block-title" style={{ marginBottom: 8 }}>
                 <Sparkles size={13} /> 模糊天机（随选择与潮汐波动）
@@ -345,8 +376,17 @@ export default function App() {
             {/* Compact Inventory Card */}
             {p.inventory.length > 0 && (
               <div className="glass-card">
-                <div className="sub-block-title" style={{ marginBottom: 8 }}>
-                  随身行囊
+                <div className="region-detail-top" style={{ marginBottom: 8 }}>
+                  <div className="sub-block-title">随身行囊</div>
+                  {!blockingAction && (
+                    <button
+                      type="button"
+                      className="icon-pill-btn"
+                      onClick={() => setAlchemyOpen(true)}
+                    >
+                      <Flame size={12} color="#b94437" /> 丹炉
+                    </button>
+                  )}
                 </div>
                 <div className="inv-list">
                   {p.inventory.map((item) => (
@@ -384,12 +424,18 @@ export default function App() {
           <WorldMapView
             state={state}
             onTravel={handleTravel}
-            travelLocked={Boolean(state.activeEvent) || !p.alive || Boolean(p.ending)}
+            travelLocked={blockingAction}
           />
         )}
 
         {/* ===== TAB 3: 众生 (NPCs) ===== */}
-        {tab === "npcs" && <NpcRosterView state={state} />}
+        {tab === "npcs" && (
+          <NpcRosterView
+            state={state}
+            onChallenge={handleChallenge}
+            challengeDisabled={blockingAction}
+          />
+        )}
 
         {/* ===== TAB 4: 世记 (Chronicle) ===== */}
         {tab === "chronicle" && <ChronicleView state={state} onNewRun={handleNewRun} />}
@@ -400,11 +446,11 @@ export default function App() {
         active={tab}
         onChange={setTab}
         onOpenSim={() => setSimSheetOpen(true)}
-        simDisabled={Boolean(state.activeEvent) || !p.alive || Boolean(p.ending)}
-        hasEventBadge={Boolean(state.activeEvent)}
+        simDisabled={blockingAction}
+        hasEventBadge={Boolean(state.activeEvent || state.activeDuel)}
       />
 
-      {/* Offline / Fast-Forward Simulation Sheet */}
+      {/* Offline Simulation Sheet */}
       {simSheetOpen && (
         <div
           className="sheet-backdrop"
@@ -448,6 +494,15 @@ export default function App() {
             </button>
           </div>
         </div>
+      )}
+
+      {/* Alchemy Refining Sheet */}
+      {alchemyOpen && (
+        <AlchemySheet
+          state={state}
+          onRefine={handleRefine}
+          onClose={() => setAlchemyOpen(false)}
+        />
       )}
     </div>
   );

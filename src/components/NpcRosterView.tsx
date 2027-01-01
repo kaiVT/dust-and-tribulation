@@ -1,9 +1,11 @@
 import { useState } from "react";
-import { Eye, Skull, ShieldCheck, AlertCircle } from "lucide-react";
+import { Eye, Skull, ShieldCheck, AlertCircle, Swords, Handshake } from "lucide-react";
 import { REALMS, WorldState } from "../sim/types";
 
 interface NpcRosterViewProps {
   state: WorldState;
+  onChallenge: (npcId: string) => void;
+  challengeDisabled?: boolean;
 }
 
 type FilterId = "all" | "local" | "met" | "dead";
@@ -18,7 +20,7 @@ function relationLabel(trust: number, met: boolean, alive: boolean): { text: str
   return { text: "萍水相逢", tone: "ink" };
 }
 
-export function NpcRosterView({ state }: NpcRosterViewProps) {
+export function NpcRosterView({ state, onChallenge, challengeDisabled }: NpcRosterViewProps) {
   const [filter, setFilter] = useState<FilterId>("all");
   const npcs = Object.values(state.npcs);
   const aliveCount = npcs.filter((n) => n.alive).length;
@@ -42,6 +44,18 @@ export function NpcRosterView({ state }: NpcRosterViewProps) {
           存世 {aliveCount}/{npcs.length}
         </span>
       </div>
+
+      {state.activeBounty && (
+        <div className="resolution-banner bounty-strip">
+          <div className="res-banner-title">
+            <span>暗榜悬赏：{state.npcs[state.activeBounty.targetNpcId]?.name}</span>
+            <span className="hint-pill is-amber">赏金 {state.activeBounty.rewardStones} 灵石</span>
+          </div>
+          <p className="res-banner-text">
+            行至同地即可发起追缉，击败并搜身后自动兑付赏金。
+          </p>
+        </div>
+      )}
 
       <div className="segmented-bar" role="tablist" aria-label="人物筛选">
         {(
@@ -77,6 +91,9 @@ export function NpcRosterView({ state }: NpcRosterViewProps) {
             const rel = state.player.relations[npc.id];
             const relBadge = relationLabel(rel?.trust || 0, rel?.met || false, npc.alive);
             const region = state.regions[npc.locationId];
+            const isAlly = state.player.allies.includes(npc.id);
+            const isBounty = state.activeBounty?.targetNpcId === npc.id;
+            const isLocal = npc.alive && npc.locationId === state.player.locationId;
             return (
               <article
                 key={npc.id}
@@ -119,6 +136,15 @@ export function NpcRosterView({ state }: NpcRosterViewProps) {
                       {tag}
                     </span>
                   ))}
+                  {isAlly && npc.alive && (
+                    <span className="tiny-tag is-jade">
+                      <Handshake size={11} style={{ verticalAlign: "-1px", marginRight: 2 }} />
+                      同道盟友
+                    </span>
+                  )}
+                  {isBounty && npc.alive && (
+                    <span className="tiny-tag is-danger">暗榜目标</span>
+                  )}
                   {rel && rel.debt > 0 && (
                     <span className="tiny-tag is-jade">欠你人情</span>
                   )}
@@ -141,6 +167,18 @@ export function NpcRosterView({ state }: NpcRosterViewProps) {
                       <li key={note}>“{note}”</li>
                     ))}
                   </ul>
+                )}
+
+                {isLocal && !challengeDisabled && (
+                  <div className="npc-action-row">
+                    <button
+                      type="button"
+                      className={`icon-pill-btn ${isBounty ? "is-danger-pill" : ""}`}
+                      onClick={() => onChallenge(npc.id)}
+                    >
+                      <Swords size={13} /> {isBounty ? "追缉出手" : "切磋 / 出手"}
+                    </button>
+                  </div>
                 )}
               </article>
             );

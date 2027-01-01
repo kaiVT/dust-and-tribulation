@@ -689,6 +689,8 @@ body {
   font-weight: 600;
   padding: 4px 10px;
   border-radius: 999px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .seal-tag.is-calm {
   color: var(--jade);
@@ -1251,6 +1253,204 @@ body {
 .sim-choice span {
   font-size: 11px;
   color: var(--ink-muted);
+}
+
+/* ===== Week 2: DuelView, AlchemySheet & Bounty ===== */
+.duel-card {
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.duel-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.duel-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.duel-bar-block {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.duel-bar-label {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.duel-bar-label strong {
+  color: var(--ink);
+}
+
+.duel-track {
+  height: 6px;
+  width: 100%;
+  border-radius: 999px;
+  background: rgba(30, 36, 43, 0.08);
+  overflow: hidden;
+}
+
+.duel-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.duel-fill.is-enemy {
+  background: linear-gradient(90deg, #c85a4a 0%, #b94437 100%);
+}
+
+.duel-fill.is-player {
+  background: linear-gradient(90deg, #5b8a82 0%, #3d6b64 100%);
+}
+
+.duel-log {
+  padding: 12px;
+  border-radius: 14px;
+  background: rgba(30, 36, 43, 0.04);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.duel-log-line {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--ink);
+}
+
+.duel-actions {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.duel-btn {
+  padding: 12px;
+  border-radius: 16px;
+  border: 1px solid var(--hairline);
+  background: rgba(255, 255, 255, 0.85);
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 140ms ease, background 150ms ease;
+}
+
+.duel-btn:active {
+  transform: scale(0.96);
+}
+
+.duel-btn.is-primary {
+  background: var(--ink);
+  color: #faf7ef;
+  border-color: var(--ink);
+}
+
+.duel-btn.is-primary span {
+  color: rgba(250, 247, 239, 0.72);
+}
+
+.duel-btn strong {
+  display: block;
+  font-size: 13px;
+}
+
+.duel-btn span {
+  display: block;
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+.alchemy-sheet {
+  max-height: 82dvh;
+  overflow-y: auto;
+}
+
+.recipe-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.recipe-card {
+  padding: 12px;
+  border-radius: 16px;
+  border: 1px solid var(--hairline);
+  background: rgba(255, 255, 255, 0.82);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.recipe-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.recipe-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--hairline);
+}
+
+.refine-btn {
+  border: none;
+  border-radius: 999px;
+  padding: 6px 14px;
+  background: var(--ink);
+  color: #faf7ef;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 140ms ease, opacity 140ms ease;
+}
+
+.refine-btn:active {
+  transform: scale(0.95);
+}
+
+.refine-btn.is-disabled {
+  background: rgba(30, 36, 43, 0.14);
+  color: var(--ink-muted);
+  cursor: not-allowed;
+}
+
+.bounty-strip {
+  border-left: 3px solid var(--amber);
+}
+
+.npc-action-row {
+  margin-top: 10px;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.is-danger-pill {
+  color: var(--cinnabar);
+  border-color: rgba(185, 68, 55, 0.28);
+  background: var(--cinnabar-soft);
 }
 
 @media (prefers-reduced-motion: reduce) {

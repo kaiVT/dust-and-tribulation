@@ -166,7 +166,10 @@ export interface DelayedConsequence {
     | "cave_key_signal"
     | "herb_rot_rumor"
     | "disguise_reveal"
-    | "sky_warning";
+    | "sky_warning"
+    | "ally_betrayal"
+    | "wounded_repay"
+    | "bounty_notice";
   payload?: {
     npcId?: string;
     regionId?: RegionId;
@@ -253,6 +256,56 @@ export interface OfflineSummary {
   resourcesChanged: number;
 }
 
+export type DuelMove = "strike" | "guard" | "feint" | "escape";
+export type DuelAftermath = "loot" | "spare" | "recruit";
+
+export interface ActiveDuel {
+  id: string;
+  npcId: string;
+  npcName: string;
+  npcRealm: string;
+  npcTitle: string;
+  npcHp: number;
+  npcMaxHp: number;
+  npcPower: number;
+  npcStance: string;
+  reason: string;
+  round: number;
+  log: string[];
+  phase: "fighting" | "victory";
+  disguiseCracked: boolean;
+  stakes?: {
+    resourceId?: string;
+    bonusStones?: number;
+  };
+}
+
+export interface AlchemyRecipe {
+  id: string;
+  name: string;
+  desc: string;
+  herbKeywords: string[];
+  stoneCost: number;
+  difficulty: number;
+  resultKind: "cultivation" | "heal" | "veil" | "breakthrough";
+}
+
+export interface AlchemyResult {
+  recipeName: string;
+  grade: "废丹" | "下品" | "良品" | "极品";
+  narrative: string;
+  hints: ChoiceEffectHint[];
+  day: number;
+}
+
+export interface ActiveBounty {
+  targetNpcId: string;
+  posterName: string;
+  rewardStones: number;
+  postedDay: number;
+  reason: string;
+}
+
 export interface PlayerState {
   name: string;
   realmIdx: number;
@@ -274,6 +327,9 @@ export interface PlayerState {
   ending: EndingInfo | null;
   battlesWon: number;
   choicesMade: number;
+  alchemySkill: number; // 0..100
+  allies: string[];
+  bountyClaims: number;
 }
 
 export interface WorldState {
@@ -290,6 +346,9 @@ export interface WorldState {
   pendingQueue: DelayedConsequence[];
   chronicle: ChronicleEntry[];
   activeEvent: ActiveEvent | null;
+  activeDuel: ActiveDuel | null;
+  activeBounty: ActiveBounty | null;
+  lastAlchemy: AlchemyResult | null;
   lastResolution: ResolutionBanner | null;
   offlineSummary: OfflineSummary | null;
 }
@@ -301,4 +360,5 @@ export type PlayerAction =
   | { type: "travel"; target: RegionId }
   | { type: "use_item"; itemId: string }
   | { type: "simulate"; days: number }
-  | { type: "seclude_ending" };
+  | { type: "seclude_ending" }
+  | { type: "challenge_npc"; npcId: string };
