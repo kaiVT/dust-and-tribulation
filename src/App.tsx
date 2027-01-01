@@ -29,6 +29,7 @@ import { NpcRosterView } from "./components/NpcRosterView";
 import { ChronicleView } from "./components/ChronicleView";
 import { DuelView } from "./components/DuelView";
 import { AlchemySheet } from "./components/AlchemySheet";
+import { getEndingArt, getEventArt, getRegionArt } from "./lib/art";
 
 const BASE = import.meta.env.BASE_URL;
 
@@ -41,6 +42,10 @@ export default function App() {
   useEffect(() => {
     saveWorld(state);
   }, [state]);
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
+  }, [tab, state.activeEvent?.id, state.activeDuel?.id, state.player.ending?.id]);
 
   const p = state.player;
   const reg = state.regions[p.locationId];
@@ -145,8 +150,8 @@ export default function App() {
               <div className="hero-event-card">
                 <div className="hero-art-wrap">
                   <img
-                    src={`${BASE}art/ruined-shrine.jpg`}
-                    alt="山河远眺"
+                    src={`${BASE}art/${getEndingArt(p.ending)}`}
+                    alt={p.ending.title}
                     className="hero-art-img"
                   />
                   <div className="hero-art-scrim" />
@@ -232,21 +237,16 @@ export default function App() {
             {/* Active Event Card */}
             {!p.ending && !state.activeDuel && state.activeEvent && (
               <article className="hero-event-card">
-                {state.activeEvent.sceneArt === "ruined-shrine" && (
-                  <div className="hero-art-wrap">
-                    <img
-                      src={`${BASE}art/ruined-shrine.jpg`}
-                      alt="青雨破庙雨夜"
-                      className="hero-art-img"
-                    />
-                    <div className="hero-art-scrim" />
-                    <span className="hero-art-eyebrow">{state.activeEvent.eyebrow}</span>
-                  </div>
-                )}
+                <div className="hero-art-wrap">
+                  <img
+                    src={`${BASE}art/${getEventArt(state, state.activeEvent)}`}
+                    alt={state.activeEvent.title}
+                    className="hero-art-img"
+                  />
+                  <div className="hero-art-scrim" />
+                  <span className="hero-art-eyebrow">{state.activeEvent.eyebrow}</span>
+                </div>
                 <div className="hero-event-body">
-                  {state.activeEvent.sceneArt !== "ruined-shrine" && (
-                    <span className="eyebrow">{state.activeEvent.eyebrow}</span>
-                  )}
                   <h2 className="card-title">{state.activeEvent.title}</h2>
                   <p className="event-prose">{state.activeEvent.body}</p>
 
@@ -283,68 +283,78 @@ export default function App() {
 
             {/* Quiet Free-Play Action Deck */}
             {!p.ending && !state.activeDuel && !state.activeEvent && (
-              <div className="glass-card">
-                <div className="region-detail-top">
-                  <div>
-                    <span className="eyebrow">
-                      {reg.weather} · 凶险 {reg.danger}
-                    </span>
-                    <h2 className="card-title">{reg.name}</h2>
+              <div className="hero-event-card">
+                <div className="hero-art-wrap region-strip-wrap">
+                  <img
+                    src={`${BASE}art/${getRegionArt(reg.id)}`}
+                    alt={reg.name}
+                    className="hero-art-img"
+                  />
+                  <div className="hero-art-scrim" />
+                  <span className="hero-art-eyebrow">
+                    {reg.weather} · 凶险 {reg.danger}
+                  </span>
+                </div>
+                <div className="region-card-body">
+                  <div className="region-detail-top">
+                    <div>
+                      <h2 className="card-title">{reg.name}</h2>
+                    </div>
+                    <span className="pill-subtle">灵气 {reg.qiDensity}</span>
                   </div>
-                  <span className="pill-subtle">灵气 {reg.qiDensity}</span>
-                </div>
-                <p className="prose-muted">{reg.description}</p>
+                  <p className="prose-muted">{reg.description}</p>
 
-                <div className="action-grid">
+                  <div className="action-grid">
+                    <button
+                      type="button"
+                      className="action-tile"
+                      onClick={() => setState((prev) => performAction(prev, { type: "meditate" }))}
+                    >
+                      <strong>
+                        <Wind size={15} color="#48776f" /> 静坐吐纳
+                      </strong>
+                      <span>耗 1 日 · 吸收地脉灵气</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="action-tile"
+                      onClick={() => setState((prev) => performAction(prev, { type: "scavenge" }))}
+                    >
+                      <strong>
+                        <Compass size={15} color="#a8762c" /> 探查灵机
+                      </strong>
+                      <span>耗 1 日 · 寻灵石或奇遇</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="action-tile"
+                      onClick={() => setState((prev) => performAction(prev, { type: "rest" }))}
+                    >
+                      <strong>
+                        <Moon size={15} color="#556066" /> 息心养神
+                      </strong>
+                      <span>耗 1 日 · 愈伤降劫</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="action-tile"
+                      onClick={() => setAlchemyOpen(true)}
+                    >
+                      <strong>
+                        <Flame size={15} color="#b94437" /> 开炉炼丹
+                      </strong>
+                      <span>火候 {p.alchemySkill} · 炼化灵草</span>
+                    </button>
+                  </div>
+
                   <button
                     type="button"
-                    className="action-tile"
-                    onClick={() => setState((prev) => performAction(prev, { type: "meditate" }))}
+                    className="primary-cta full-btn"
+                    onClick={() => setSimSheetOpen(true)}
                   >
-                    <strong>
-                      <Wind size={15} color="#48776f" /> 静坐吐纳
-                    </strong>
-                    <span>耗 1 日 · 吸收地脉灵气</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="action-tile"
-                    onClick={() => setState((prev) => performAction(prev, { type: "scavenge" }))}
-                  >
-                    <strong>
-                      <Compass size={15} color="#a8762c" /> 探查灵机
-                    </strong>
-                    <span>耗 1 日 · 寻灵石或奇遇</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="action-tile"
-                    onClick={() => setState((prev) => performAction(prev, { type: "rest" }))}
-                  >
-                    <strong>
-                      <Moon size={15} color="#556066" /> 息心养神
-                    </strong>
-                    <span>耗 1 日 · 愈伤降劫</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="action-tile"
-                    onClick={() => setAlchemyOpen(true)}
-                  >
-                    <strong>
-                      <Flame size={15} color="#b94437" /> 开炉炼丹
-                    </strong>
-                    <span>火候 {p.alchemySkill} · 炼化灵草</span>
+                    <Sparkles size={15} /> 闭关推演时间（世界同步运转）
                   </button>
                 </div>
-
-                <button
-                  type="button"
-                  className="primary-cta full-btn"
-                  onClick={() => setSimSheetOpen(true)}
-                >
-                  <Sparkles size={15} /> 闭关推演时间（世界同步运转）
-                </button>
               </div>
             )}
 
