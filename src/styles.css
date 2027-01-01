@@ -1477,6 +1477,160 @@ body {
   background: var(--cinnabar-soft);
 }
 
+/* ===== Week 4: Avatar Button, Sound Toggle & Character Wardrobe ===== */
+.avatar-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  padding: 0;
+  border: 1.5px solid rgba(72, 119, 111, 0.45);
+  overflow: hidden;
+  background: #eef0e8;
+  cursor: pointer;
+  flex-shrink: 0;
+  box-shadow: 0 2px 8px rgba(30, 36, 43, 0.08);
+  transition: transform 140ms ease;
+}
+
+.avatar-btn:active {
+  transform: scale(0.93);
+}
+
+.portrait-svg-avatar {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.brand-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.brand-name-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sound-toggle-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid var(--hairline);
+  background: rgba(255, 255, 255, 0.78);
+  color: var(--jade);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 140ms ease, color 160ms ease;
+}
+
+.sound-toggle-btn:active {
+  transform: scale(0.92);
+}
+
+.sound-toggle-btn.is-muted {
+  color: var(--ink-faint);
+}
+
+.char-sheet {
+  max-height: 86dvh;
+  overflow-y: auto;
+}
+
+.char-stage {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  gap: 14px;
+  align-items: center;
+}
+
+.char-frame {
+  width: 120px;
+  height: 144px;
+  border-radius: 18px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow: var(--shadow-ambient);
+}
+
+.portrait-svg-full {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.char-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.char-stat-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--hairline);
+  color: var(--ink-muted);
+}
+
+.char-stat-line strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.wardrobe-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.wardrobe-card {
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--hairline);
+  background: rgba(255, 255, 255, 0.82);
+  color: var(--ink);
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  cursor: pointer;
+  transition: transform 140ms ease, border-color 160ms ease, background 160ms ease;
+}
+
+.wardrobe-card:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.wardrobe-card.is-wearing {
+  border-color: rgba(72, 119, 111, 0.55);
+  background: rgba(72, 119, 111, 0.08);
+}
+
+.wardrobe-card.is-locked {
+  opacity: 0.58;
+  cursor: not-allowed;
+}
+
+.wardrobe-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.wardrobe-bonus {
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

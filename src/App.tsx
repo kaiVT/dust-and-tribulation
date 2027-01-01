@@ -8,6 +8,8 @@ import {
   Sparkles,
   Flame,
   RotateCcw,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 import {
   applyChoice,
@@ -29,15 +31,38 @@ import { NpcRosterView } from "./components/NpcRosterView";
 import { ChronicleView } from "./components/ChronicleView";
 import { DuelView } from "./components/DuelView";
 import { AlchemySheet } from "./components/AlchemySheet";
+import { CharacterSheet } from "./components/CharacterSheet";
+import { CharacterPortrait } from "./components/CharacterPortrait";
 import { getEndingArt, getEventArt, getRegionArt } from "./lib/art";
+import { EquipSlot, getEquipped } from "./lib/wardrobe";
+import {
+  isSoundMuted,
+  playBreakthrough,
+  playChoice,
+  playOmen,
+  playPillChime,
+  playSword,
+  playTap,
+  setSoundMuted,
+  startAmbientBgm,
+} from "./lib/sound";
 
 const BASE = import.meta.env.BASE_URL;
+
+function formatAway(mins?: number): string {
+  if (!mins || mins < 60) return `${mins || 0} 分钟`;
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return m > 0 ? `${h} 小时 ${m} 分` : `${h} 小时`;
+}
 
 export default function App() {
   const [state, setState] = useState<WorldState>(() => loadSavedWorld() || createInitialWorld());
   const [tab, setTab] = useState<TabId>("story");
   const [simSheetOpen, setSimSheetOpen] = useState(false);
   const [alchemyOpen, setAlchemyOpen] = useState(false);
+  const [charOpen, setCharOpen] = useState(false);
+  const [muted, setMuted] = useState<boolean>(() => isSoundMuted());
 
   useEffect(() => {
     saveWorld(state);
@@ -47,47 +72,106 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
   }, [tab, state.activeEvent?.id, state.activeDuel?.id, state.player.ending?.id]);
 
+  // Auto-start gentle ambient guqin BGM on first user gesture (unless muted)
+  useEffect(() => {
+    const unlock = () => {
+      if (!isSoundMuted()) {
+        startAmbientBgm();
+      }
+    };
+    window.addEventListener("pointerdown", unlock, { once: true });
+    return () => window.removeEventListener("pointerdown", unlock);
+  }, []);
+
   const p = state.player;
   const reg = state.regions[p.locationId];
   const aura = getLuckAuraSummary(state);
+  const equipped = getEquipped(state);
   const maxCult = REALM_MAX_CULT[p.realmIdx] || 100;
   const cultPct = Math.min(100, Math.round((p.cultivation / maxCult) * 100));
   const blockingAction = Boolean(state.activeEvent || state.activeDuel) || !p.alive || Boolean(p.ending);
 
+  const toggleSound = () => {
+    const next = !muted;
+    setMuted(next);
+    setSoundMuted(next);
+    if (!next) playChoice(2);
+  };
+
+  const handleTab = (next: TabId) => {
+    playTap();
+    setTab(next);
+  };
+
   const handleChoice = (choiceId: string) => {
-    setState((prev) => applyChoice(prev, choiceId));
+    setState((prev) => {
+      const next = applyChoice(prev, choiceId);
+      if (next.player.realmIdx > prev.player.realmIdx) playBreakthrough();
+      else if (next.activeDuel) playOmen();
+      else playChoice(next.player.choicesMade);
+      return next;
+    });
   };
 
   const handleDuelMove = (move: DuelMove) => {
+    playSword();
     setState((prev) => performDuelMove(prev, move));
   };
 
   const handleDuelAftermath = (action: DuelAftermath) => {
+    playChoice(action === "loot" ? 0 : action === "spare" ? 3 : 4);
     setState((prev) => performDuelAftermath(prev, action));
   };
 
   const handleRefine = (recipeId: string) => {
-    setState((prev) => performRefinePill(prev, recipeId));
+    setState((prev) => {
+      const next = performRefinePill(prev, recipeId);
+      const grade = next.lastAlchemy?.grade;
+      if (grade === "废丹") playOmen();
+      else playPillChime(grade === "极品");
+      return next;
+    });
     setAlchemyOpen(false);
   };
 
+  const handleEquip = (slot: EquipSlot, id: string) => {
+    playTap();
+    setState((prev) => {
+      const cur = getEquipped(prev);
+      const updated = {
+        ...cur,
+        ...(slot === "robe" ? { robeId: id } : slot === "accessory" ? { accessoryId: id } : { crownId: id }),
+      };
+      return { ...prev, player: { ...prev.player, equipped: updated } };
+    });
+  };
+
   const handleChallenge = (npcId: string) => {
+    playOmen();
     setState((prev) => performAction(prev, { type: "challenge_npc", npcId }));
     setTab("story");
   };
 
   const handleTravel = (target: RegionId) => {
+    playChoice(1);
     setState((prev) => performAction(prev, { type: "travel", target }));
     setTab("story");
   };
 
   const handleSimulate = (days: number) => {
+    playTap();
     setSimSheetOpen(false);
-    setState((prev) => performAction(prev, { type: "simulate", days }));
+    setState((prev) => {
+      const next = performAction(prev, { type: "simulate", days });
+      if (next.player.realmIdx > prev.player.realmIdx) playBreakthrough();
+      else if (next.activeEvent?.isMajor) playOmen();
+      return next;
+    });
     setTab("story");
   };
 
   const handleNewRun = (seed?: number) => {
+    playChoice(0);
     clearSavedWorld();
     setState(createInitialWorld(seed));
     setTab("story");
@@ -102,12 +186,38 @@ export default function App() {
         <header className="status-bar">
           <div className="status-row-top">
             <div className="brand-group">
-              <h1 className="brand-title">尘劫录</h1>
-              <span className="realm-chip">{REALMS[p.realmIdx]}</span>
+              <button
+                type="button"
+                className="avatar-btn"
+                onClick={() => {
+                  playTap();
+                  setCharOpen(true);
+                }}
+                aria-label="人物换装"
+                title="查看人物与换装"
+              >
+                <CharacterPortrait equipped={equipped} size="avatar" realmIdx={p.realmIdx} />
+              </button>
+              <div className="brand-stack">
+                <div className="brand-name-line">
+                  <h1 className="brand-title">尘劫录</h1>
+                  <span className="realm-chip">{REALMS[p.realmIdx]}</span>
+                </div>
+                <span className="day-badge">
+                  <Clock size={11} /> 第 <RollingNumber value={state.day} /> 日 · {reg.name}
+                </span>
+              </div>
             </div>
-            <span className="day-badge">
-              <Clock size={12} /> 第 <RollingNumber value={state.day} /> 日 · {reg.name}
-            </span>
+
+            <button
+              type="button"
+              className={`sound-toggle-btn ${muted ? "is-muted" : ""}`}
+              onClick={toggleSound}
+              aria-label={muted ? "开启背景音乐" : "静音背景音乐"}
+              title={muted ? "开启古琴背景音乐" : "关闭背景音乐"}
+            >
+              {muted ? <VolumeX size={16} /> : <Volume2 size={16} />}
+            </button>
           </div>
 
           <div className="kpi-strip">
@@ -165,7 +275,7 @@ export default function App() {
                     className="primary-cta full-btn"
                     onClick={() => handleNewRun()}
                   >
-                    <RotateCcw size={15} /> 再入轮回（新命盘种子）
+                    <RotateCcw size={15} /> 再入轮回
                   </button>
                 </div>
               </div>
@@ -186,10 +296,12 @@ export default function App() {
               <div className="resolution-banner">
                 <div className="res-banner-title">
                   <span>
-                    闭关推演 · 第 {state.offlineSummary.fromDay} → {state.offlineSummary.toDay} 日
+                    {state.offlineSummary.awayMinutes
+                      ? `阔别 ${formatAway(state.offlineSummary.awayMinutes)} · 历 ${state.offlineSummary.daysElapsed} 日`
+                      : `推演 · 第 ${state.offlineSummary.fromDay} → ${state.offlineSummary.toDay} 日`}
                   </span>
                   <span className="hint-pill is-ink">
-                    历经 {state.offlineSummary.daysElapsed} 日
+                    {state.offlineSummary.daysElapsed} 日
                   </span>
                 </div>
                 {state.offlineSummary.stoppedReason && (
@@ -214,7 +326,7 @@ export default function App() {
               </div>
             )}
 
-            {/* Previous Choice / Alchemy / Duel Resolution Banner */}
+            {/* Previous Choice Resolution Banner */}
             {!p.ending && !state.activeDuel && !state.offlineSummary && state.lastResolution && (
               <div className="resolution-banner">
                 <div className="res-banner-title">
@@ -297,38 +409,44 @@ export default function App() {
                 </div>
                 <div className="region-card-body">
                   <div className="region-detail-top">
-                    <div>
-                      <h2 className="card-title">{reg.name}</h2>
-                    </div>
+                    <h2 className="card-title">{reg.name}</h2>
                     <span className="pill-subtle">灵气 {reg.qiDensity}</span>
                   </div>
-                  <p className="prose-muted">{reg.description}</p>
 
-                  <div className="action-grid">
+                  <div className="action-grid" style={{ marginTop: 8 }}>
                     <button
                       type="button"
                       className="action-tile"
-                      onClick={() => setState((prev) => performAction(prev, { type: "meditate" }))}
+                      onClick={() => {
+                        playChoice(1);
+                        setState((prev) => performAction(prev, { type: "meditate" }));
+                      }}
                     >
                       <strong>
                         <Wind size={15} color="#48776f" /> 静坐吐纳
                       </strong>
-                      <span>耗 1 日 · 吸收地脉灵气</span>
+                      <span>耗 1 日 · 涨道行</span>
                     </button>
                     <button
                       type="button"
                       className="action-tile"
-                      onClick={() => setState((prev) => performAction(prev, { type: "scavenge" }))}
+                      onClick={() => {
+                        playChoice(2);
+                        setState((prev) => performAction(prev, { type: "scavenge" }));
+                      }}
                     >
                       <strong>
                         <Compass size={15} color="#a8762c" /> 探查灵机
                       </strong>
-                      <span>耗 1 日 · 寻灵石或奇遇</span>
+                      <span>耗 1 日 · 寻灵石奇遇</span>
                     </button>
                     <button
                       type="button"
                       className="action-tile"
-                      onClick={() => setState((prev) => performAction(prev, { type: "rest" }))}
+                      onClick={() => {
+                        playChoice(4);
+                        setState((prev) => performAction(prev, { type: "rest" }));
+                      }}
                     >
                       <strong>
                         <Moon size={15} color="#556066" /> 息心养神
@@ -338,21 +456,27 @@ export default function App() {
                     <button
                       type="button"
                       className="action-tile"
-                      onClick={() => setAlchemyOpen(true)}
+                      onClick={() => {
+                        playTap();
+                        setAlchemyOpen(true);
+                      }}
                     >
                       <strong>
                         <Flame size={15} color="#b94437" /> 开炉炼丹
                       </strong>
-                      <span>火候 {p.alchemySkill} · 炼化灵草</span>
+                      <span>火候 {p.alchemySkill} · 炼灵草</span>
                     </button>
                   </div>
 
                   <button
                     type="button"
                     className="primary-cta full-btn"
-                    onClick={() => setSimSheetOpen(true)}
+                    onClick={() => {
+                      playTap();
+                      setSimSheetOpen(true);
+                    }}
                   >
-                    <Sparkles size={15} /> 闭关推演时间（世界同步运转）
+                    <Sparkles size={15} /> 闭关推演时间
                   </button>
                 </div>
               </div>
@@ -361,7 +485,7 @@ export default function App() {
             {/* Qualitative 4D Luck Aura Card */}
             <div className="glass-card">
               <div className="sub-block-title" style={{ marginBottom: 8 }}>
-                <Sparkles size={13} /> 模糊天机（随选择与潮汐波动）
+                <Sparkles size={13} /> 模糊天机
               </div>
               <div className="aura-grid">
                 <div className="aura-cell">
@@ -392,7 +516,10 @@ export default function App() {
                     <button
                       type="button"
                       className="icon-pill-btn"
-                      onClick={() => setAlchemyOpen(true)}
+                      onClick={() => {
+                        playTap();
+                        setAlchemyOpen(true);
+                      }}
                     >
                       <Flame size={12} color="#b94437" /> 丹炉
                     </button>
@@ -412,11 +539,12 @@ export default function App() {
                         <button
                           type="button"
                           className="icon-pill-btn"
-                          onClick={() =>
+                          onClick={() => {
+                            playPillChime(false);
                             setState((prev) =>
                               performAction(prev, { type: "use_item", itemId: item.id })
-                            )
-                          }
+                            );
+                          }}
                         >
                           使用
                         </button>
@@ -454,8 +582,11 @@ export default function App() {
       {/* Floating Liquid Glass Capsule Dock */}
       <FloatingDock
         active={tab}
-        onChange={setTab}
-        onOpenSim={() => setSimSheetOpen(true)}
+        onChange={handleTab}
+        onOpenSim={() => {
+          playTap();
+          setSimSheetOpen(true);
+        }}
         simDisabled={blockingAction}
         hasEventBadge={Boolean(state.activeEvent || state.activeDuel)}
       />
@@ -471,12 +602,23 @@ export default function App() {
         >
           <div className="sheet-panel" onClick={(e) => e.stopPropagation()}>
             <div className="sheet-handle" />
-            <div>
-              <span className="eyebrow">离线模拟原型 · 安全断点</span>
-              <h3 className="card-title">闭关推演几日？</h3>
-              <p className="prose-muted" style={{ marginTop: 4, marginBottom: 0 }}>
-                推演期间，五方灵药会成熟、十二位修仙者会互相争抢与结怨；一旦遇重大事件或因果应验，将自动暂停等你亲手抉择。
-              </p>
+            <div className="region-detail-top" style={{ marginBottom: 0 }}>
+              <div>
+                <span className="eyebrow">每离开 30 分钟 = 1 游戏日</span>
+                <h3 className="card-title">闭关推演</h3>
+              </div>
+              <button
+                type="button"
+                className="icon-pill-btn"
+                onClick={() =>
+                  setState((prev) => ({
+                    ...prev,
+                    offlineClockEnabled: !prev.offlineClockEnabled,
+                  }))
+                }
+              >
+                离线时钟：{state.offlineClockEnabled ? "开启" : "暂停"}
+              </button>
             </div>
             <div className="sim-options">
               <button type="button" className="sim-choice" onClick={() => handleSimulate(3)}>
@@ -500,7 +642,7 @@ export default function App() {
                 setState((prev) => performAction(prev, { type: "seclude_ending" }));
               }}
             >
-              厌倦尘嚣，就此隐遁山林（中途结局）
+              就此隐遁山林（中途结局）
             </button>
           </div>
         </div>
@@ -512,6 +654,15 @@ export default function App() {
           state={state}
           onRefine={handleRefine}
           onClose={() => setAlchemyOpen(false)}
+        />
+      )}
+
+      {/* Character Wardrobe Sheet */}
+      {charOpen && (
+        <CharacterSheet
+          state={state}
+          onEquip={handleEquip}
+          onClose={() => setCharOpen(false)}
         />
       )}
     </div>

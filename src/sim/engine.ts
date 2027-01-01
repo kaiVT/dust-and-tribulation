@@ -747,11 +747,11 @@ function maybeGeneratePlayerEvent(state: WorldState): ActiveEvent | null {
       npcIds: [woundedNpc.id],
       isMajor: false,
       payload: { npcId: woundedNpc.id },
-      body: `拐入背风松林时，你撞见靠墙喘息的【${woundedNpc.name}】（${woundedNpc.observedMask.title}，${REALMS[woundedNpc.realmIdx]}）。他衣衫浸血，警惕地扣住袖底，气息已然不稳。`,
+      body: `松林下靠着负伤的【${woundedNpc.name}】（${REALMS[woundedNpc.realmIdx]}），衣襟浸血，眼神警惕。`,
       choices: [
-        { id: "heal_stranger", label: "耗 6 灵石赠药护法片刻", costHint: "需 6 灵石", sublabel: "可能结下真盟友，也可能救了白眼狼" },
-        { id: "rob_wounded", label: "趁火打劫，出手夺其囊中物", sublabel: "来财极快，但结死仇且升劫数" },
-        { id: "leave_quietly", label: "佯装未见，退入雾里", sublabel: "洁身自好，不沾是非" },
+        { id: "heal_stranger", label: "赠药护法片刻", costHint: "需 6 灵石", sublabel: "或结真盟，或遇狼心" },
+        { id: "rob_wounded", label: "趁火打劫搜身", sublabel: "来财快，结死仇" },
+        { id: "leave_quietly", label: "佯装未见离开", sublabel: "不沾是非" },
       ],
     };
   }
@@ -768,11 +768,11 @@ function maybeGeneratePlayerEvent(state: WorldState): ActiveEvent | null {
       npcIds: [],
       isMajor: false,
       payload: { lotName },
-      body: `后巷提灯引你进了一处隐秘石庭。台上压轴之物正是【${lotName}】，台下【${bidder}】等数位散修目光灼灼，起拍价只需 12 灵石，可一旦落槌，走出门怕也要防人盯梢。`,
+      body: `石庭压轴拍出【${lotName}】，台下【${bidder}】等数人盯得死紧。出门怕有尾随。`,
       choices: [
-        { id: "bid_normal", label: "出价 12 灵石稳稳竞拍", costHint: "需 12 灵石", sublabel: "低价捡漏或遭抬价" },
-        { id: "bid_high", label: "砸 18 灵石强压全场拿下", costHint: "需 18 灵石", sublabel: "十拿九稳，却易招财露白" },
-        { id: "observe_auction", label: "隐于后排不出声，记下拍得者气息", sublabel: "省钱避祸，长一丝眼力" },
+        { id: "bid_normal", label: "出价 12 灵石竞拍", costHint: "需 12 灵石", sublabel: "捡漏或遭抬价" },
+        { id: "bid_high", label: "砸 18 灵石强拿", costHint: "需 18 灵石", sublabel: "稳得，易招尾随" },
+        { id: "observe_auction", label: "隐于后排观望", sublabel: "省钱，涨眼力" },
       ],
     };
   }
@@ -783,15 +783,15 @@ function maybeGeneratePlayerEvent(state: WorldState): ActiveEvent | null {
       id: uid(state, "evt"),
       templateId: "bounty_board",
       eyebrow: `${reg.name} · 暗榜悬赏`,
-      title: `茶肆告示：追缉【${notoriousKiller.name}】`,
+      title: `追缉【${notoriousKiller.name}】`,
       regionId: reg.id,
       npcIds: [notoriousKiller.id],
       isMajor: false,
       payload: { npcId: notoriousKiller.id, reward },
-      body: `青竹墙角多出一张朱笔小榜：近日多起争端背后都有【${notoriousKiller.name}】的影子，有苦主暗中悬赏 ${reward} 灵石，若能在斗法中击败并搜身验证，自可兑付。`,
+      body: `墙角贴着朱笔榜：【${notoriousKiller.name}】血债累累，击败搜身赏 ${reward} 灵石。`,
       choices: [
-        { id: "take_bounty", label: `揭下悬赏榜（赏金 ${reward} 灵石）`, sublabel: "以后遇上对方出手击败即可兑奖" },
-        { id: "ignore_bounty", label: "转身离开，不惹麻烦", sublabel: "保命要紧" },
+        { id: "take_bounty", label: `揭榜追缉（${reward} 灵石）`, sublabel: "相遇击败即可兑奖" },
+        { id: "ignore_bounty", label: "转身离开", sublabel: "保命要紧" },
       ],
     };
   }
@@ -800,8 +800,8 @@ function maybeGeneratePlayerEvent(state: WorldState): ActiveEvent | null {
     const res = mature[0];
     const rival = hereNpcs.length > 0 ? pick(state, hereNpcs) : null;
     const rivalText = rival
-      ? `${rival.name}（${rival.observedMask.apparentAura}气息，${REALMS[rival.realmIdx]}）也恰巧在雾外盯着它`
-      : "四周草木微动，显然不只你一人察觉";
+      ? `${rival.name}（${REALMS[rival.realmIdx]}）亦在雾外觊觎`
+      : "雾外草木微动，另有来人";
     return {
       id: uid(state, "evt"),
       templateId: "herb_contention",
@@ -811,12 +811,12 @@ function maybeGeneratePlayerEvent(state: WorldState): ActiveEvent | null {
       npcIds: rival ? [rival.id] : [],
       isMajor: res.rarity === "mythic",
       payload: { resourceId: res.id, npcId: rival?.id || "" },
-      body: `风势一转，【${res.name}】的灵韵彻底外溢！${rivalText}。\n\n此物若得手，修为与身价皆会涨一截；可若贸然伸手，难免招来杀身之祸。`,
+      body: `【${res.name}】灵韵外溢，${rivalText}。`,
       choices: [
-        { id: "rush_grab", label: "趁乱直扑抢夺", sublabel: "快意险招，靠身手与福缘" },
-        { id: "wait_ambush", label: "敛息潜伏，等旁人两败俱伤", sublabel: "遮蔽越高，越容易坐收渔利" },
-        { id: "offer_split", label: "现身提议平分或以灵石补偿", sublabel: "若遇善修可化解干戈；遇恶修则露弱点" },
-        { id: "walk_away", label: "记下位置，转身退避", sublabel: "保命为先，降低劫数与关注" },
+        { id: "rush_grab", label: "直扑抢夺", sublabel: "开打斗法" },
+        { id: "wait_ambush", label: "潜伏伺机截胡", sublabel: "靠遮蔽坐收渔利" },
+        { id: "offer_split", label: "提议平分补偿", sublabel: "善修和解，恶修偷袭" },
+        { id: "walk_away", label: "转身退避", sublabel: "降劫保命" },
       ],
     };
   }
@@ -825,23 +825,23 @@ function maybeGeneratePlayerEvent(state: WorldState): ActiveEvent | null {
     const npc = pick(state, hereNpcs);
     const suspicionHint =
       npc.observedMask.suspicion >= 40 || p.luck.veil >= 68
-        ? "你隐约觉得他指尖灵气略显虚浮，似有所图。"
-        : "从言谈神态看，似乎只是寻常过客。";
+        ? "你隐觉其指尖灵息虚浮。"
+        : "神态如常，难辨真伪。";
     return {
       id: uid(state, "evt"),
       templateId: "npc_encounter",
-      eyebrow: `${reg.name} · 偶遇故人/过客`,
-      title: `${npc.name}邀你同行一段`,
+      eyebrow: `${reg.name} · 偶遇`,
+      title: `${npc.name}邀你同行`,
       regionId: reg.id,
       npcIds: [npc.id],
       isMajor: false,
       payload: { npcId: npc.id },
-      body: `山路拐角遇见【${npc.name}】（${npc.observedMask.title}，${REALMS[npc.realmIdx]}）。他神态${npc.observedMask.apparentAura}，压低声音道：\n\n「前边雾谷有处隐蔽灵泉，我一人恐难护法。若小友愿意同往或资助几块灵石购符，事后必有厚报。」\n\n${suspicionHint}`,
+      body: `【${npc.name}】（${npc.observedMask.apparentAura}，${REALMS[npc.realmIdx]}）压低声音：「前有隐泉，同往厚报。」\n\n${suspicionHint}`,
       choices: [
-        { id: "accept_coop", label: "欣然同行，共探前路", sublabel: "真善缘可得厚报，伪善者则可能反水" },
-        { id: "probe_first", label: "不动声色，先套问详情", sublabel: "借洞察识破对方破绽" },
-        { id: "fund_small", label: "留 6 灵石结个善缘，但不同行", costHint: "需 6 灵石" },
-        { id: "decline_politely", label: "拱手辞谢，另寻别路", sublabel: "稳妥避险，但可能错失机缘" },
+        { id: "accept_coop", label: "欣然同行", sublabel: "真善缘厚报，伪善反水" },
+        { id: "probe_first", label: "套问试探", sublabel: "识破伪装破绽" },
+        { id: "fund_small", label: "留 6 灵石结缘", costHint: "需 6 灵石" },
+        { id: "decline_politely", label: "拱手辞谢", sublabel: "稳妥错过" },
       ],
     };
   }
@@ -855,11 +855,11 @@ function maybeGeneratePlayerEvent(state: WorldState): ActiveEvent | null {
       regionId: reg.id,
       npcIds: [],
       isMajor: true,
-      body: "风雨冲刷出一段半掩的石阶，青铜门缝透出淡淡檀香与冷冽禁制波动。里边既可能藏着筑基机缘，也可能是前人留下的绝杀陷阱。",
+      body: "青铜门缝渗出檀香与冷冽阵意——或是重宝，或是绝阵。",
       choices: [
-        { id: "enter_deep", label: "强行踏入深处一探究竟", sublabel: "高风险、高回报的绝地赌局" },
-        { id: "study_seal", label: "先在外围参悟残缺阵纹", sublabel: "稳步涨修为，且可能发现暗门" },
-        { id: "leave_mark", label: "记下坐标，卖消息给坊市散修", sublabel: "换取灵石，但会让此地热闹起来" },
+        { id: "enter_deep", label: "踏入深处一探", sublabel: "高风险高回报" },
+        { id: "study_seal", label: "外围参悟残纹", sublabel: "稳涨修为遮蔽" },
+        { id: "leave_mark", label: "售卖洞府消息", sublabel: "稳赚 20 灵石" },
       ],
     };
   }
@@ -868,16 +868,16 @@ function maybeGeneratePlayerEvent(state: WorldState): ActiveEvent | null {
     return {
       id: uid(state, "evt"),
       templateId: "tribulation_omen",
-      eyebrow: "心象示警 · 天道垂眸",
+      eyebrow: "天道垂眸",
       title: "夜梦雷音 · 因果索债",
       regionId: reg.id,
       npcIds: [],
       isMajor: true,
-      body: "你近来进境或沾染的因果已隐隐引来天道微澜。静坐之间，耳畔陡然炸响一记沉闷雷音，经脉滞涩、杂念翻涌。",
+      body: "耳畔骤响沉闷雷音，气海滞涩，似有天机盯上了你。",
       choices: [
-        { id: "endure_thunder", label: "咬牙硬受，借劫火淬炼气海", sublabel: "成则大进，败则重伤" },
-        { id: "hide_aura", label: "自散三分灵压，敛锋藏形", sublabel: "降低天道关注与劫数" },
-        { id: "offer_stone", label: "以灵石布小型避煞阵缓冲", costHint: "需 10 灵石" },
+        { id: "endure_thunder", label: "硬受劫音淬体", sublabel: "成大进，败重伤" },
+        { id: "hide_aura", label: "敛锋散压避目", sublabel: "降关注与劫数" },
+        { id: "offer_stone", label: "灵石布避煞阵", costHint: "需 10 灵石" },
       ],
     };
   }
@@ -886,12 +886,12 @@ function maybeGeneratePlayerEvent(state: WorldState): ActiveEvent | null {
     return {
       id: uid(state, "evt"),
       templateId: "market_rumor",
-      eyebrow: `${reg.name} · 坊间暗语`,
+      eyebrow: `${reg.name} · 坊间旧摊`,
       title: "雾里旧摊 · 半真半假",
       regionId: reg.id,
       npcIds: [],
       isMajor: false,
-      body: "一名戴着竹笠的老摊主摆着三样灰扑扑的物件：一只发温的铜铃、一张缺角兽皮图、一瓶不知药效的淡青丹药。摊前写着：「不问来历，各凭眼力。」",
+      body: "竹笠老摊主摆着铜铃与残图：「不问来历，各凭眼力。」",
       choices: [
         { id: "buy_bell", label: "花 8 灵石买下温热铜铃", costHint: "需 8 灵石" },
         { id: "buy_map", label: "花 10 灵石买下缺角兽皮图", costHint: "需 10 灵石" },
@@ -1719,6 +1719,33 @@ export function performRefinePill(state: WorldState, recipeId: string): WorldSta
   return refinePill(state, recipeId, addChronicle, damagePlayer);
 }
 
+const REAL_MS_PER_GAME_DAY = 30 * 60 * 1000; // 30 real minutes = 1 game day
+
+export function applyOfflineElapsed(raw: WorldState, nowMs = Date.now()): WorldState {
+  if (
+    !raw.offlineClockEnabled ||
+    raw.player.openingStep < 4 ||
+    !raw.player.alive ||
+    raw.player.ending ||
+    raw.activeEvent ||
+    raw.activeDuel
+  ) {
+    return { ...raw, lastSavedAt: nowMs };
+  }
+  const elapsedMs = Math.max(0, nowMs - (raw.lastSavedAt || nowMs));
+  const awayMinutes = Math.floor(elapsedMs / 60000);
+  const days = Math.min(14, Math.floor(elapsedMs / REAL_MS_PER_GAME_DAY));
+  if (days < 1) {
+    return { ...raw, lastSavedAt: nowMs };
+  }
+  const next = performAction(raw, { type: "simulate", days });
+  next.lastSavedAt = nowMs;
+  if (next.offlineSummary) {
+    next.offlineSummary.awayMinutes = awayMinutes;
+  }
+  return next;
+}
+
 const STORAGE_KEY = "dust_and_tribulation_save_v1";
 
 export function loadSavedWorld(): WorldState | null {
@@ -1727,14 +1754,16 @@ export function loadSavedWorld(): WorldState | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as WorldState;
     if (!parsed || parsed.version !== 1 || !parsed.player || !parsed.regions) return null;
-    // Migrate Week 1 saves safely
+    // Migrate Week 1/2 saves safely
     if (parsed.activeDuel === undefined) parsed.activeDuel = null;
     if (parsed.activeBounty === undefined) parsed.activeBounty = null;
     if (parsed.lastAlchemy === undefined) parsed.lastAlchemy = null;
     if (parsed.player.alchemySkill === undefined) parsed.player.alchemySkill = 10;
     if (!Array.isArray(parsed.player.allies)) parsed.player.allies = [];
     if (parsed.player.bountyClaims === undefined) parsed.player.bountyClaims = 0;
-    return parsed;
+    if (parsed.offlineClockEnabled === undefined) parsed.offlineClockEnabled = true;
+    if (typeof parsed.lastSavedAt !== "number") parsed.lastSavedAt = Date.now();
+    return applyOfflineElapsed(parsed, Date.now());
   } catch {
     return null;
   }
@@ -1742,7 +1771,8 @@ export function loadSavedWorld(): WorldState | null {
 
 export function saveWorld(state: WorldState) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    const stamped = { ...state, lastSavedAt: Date.now() };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(stamped));
   } catch {
     // ignore quota errors
   }
